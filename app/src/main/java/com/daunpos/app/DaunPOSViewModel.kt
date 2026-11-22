@@ -16,6 +16,8 @@ import com.daunpos.app.data.PaymentMethod
 import com.daunpos.app.data.PrinterSettings
 import com.daunpos.app.data.Product
 import com.daunpos.app.data.ReceiptSettings
+import com.daunpos.app.data.ServiceInvoice
+import com.daunpos.app.data.ServiceWorkStatus
 import com.daunpos.app.data.ShiftRecord
 import com.daunpos.app.data.Transaction
 import com.daunpos.app.data.User
@@ -44,6 +46,9 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
 
     val transactions: StateFlow<List<Transaction>> =
         repository.transactions.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val serviceInvoices: StateFlow<List<ServiceInvoice>> =
+        repository.serviceInvoices.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val receiptSettings: StateFlow<ReceiptSettings> = repository.receiptSettings
     val staticQris: StateFlow<String> = repository.staticQris
@@ -198,6 +203,9 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
 
     suspend fun getTransactionFromDatabase(id: String): Transaction? =
         withContext(Dispatchers.IO) { repository.getTransaction(id) }
+
+    suspend fun getServiceInvoiceFromDatabase(id: String): ServiceInvoice? =
+        withContext(Dispatchers.IO) { repository.getServiceInvoice(id) }
 
     fun logout() {
         _currentUser.value = null
@@ -375,6 +383,7 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
                 unitLabel = item.product.unitLabel,
                 description = item.product.description,
                 durationMinutes = item.product.durationMinutes,
+                category = item.product.category,
                 staffName = item.staffName.ifBlank {
                     if (tableNumber.startsWith("Staf:")) tableNumber.substringAfter(":").trim() else ""
                 }
@@ -423,24 +432,136 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { repository.cancelTransaction(id, restoreStock) }
     }
 
+    fun createServiceInvoice(
+        customerName: String,
+        customerPhone: String,
+        initialPaymentAmount: Int,
+        paymentMethod: PaymentMethod?,
+        cashReceived: Int?,
+        verifiedNonCash: Boolean,
+        note: String,
+        onSuccess: (String) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        val cartSnapshot = _cart.value
+        if (cartSnapshot.isEmpty()) {
+            onError("Keranjang layanan masih kosong.")
+            return
+        }
+        val subtotal = cartSnapshot.sumOf { it.product.price.toLong() * it.quantity }
+            .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val discountAmount = FinancialPolicy.normalizeDiscount(_discount.value, subtotal)
+        val taxAmount = FinancialPolicy.calculateTax(subtotal, discountAmount, receiptSettings.value.taxPercentage)
+        val totalAmount = (subtotal.toLong() - discountAmount.toLong() + taxAmount.toLong())
+            .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val items = cartSnapshot.map { item ->
+            OrderItem(
+                productId = item.product.id,
+                name = item.product.name,
+                price = item.product.price,
+                quantity = item.quantity,
+                emoji = item.product.emoji,
+                note = item.note,
+                costPrice = item.product.costPrice,
+                unitLabel = item.product.unitLabel,
+                description = item.product.description,
+                durationMinutes = item.product.durationMinutes,
+                category = item.product.category
+            )
+        }
+        val invoice = ServiceInvoice(
+            id = repository.nextInvoiceNumber(),
+            createdAt = System.currentTimeMillis(),
+            customerName = customerName.trim(),
+            customerPhone = customerPhone.trim(),
+            items = items,
+            subtotal = subtotal,
+            discount = discountAmount,
+            tax = taxAmount,
+            total = totalAmount,
+            note = note.trim(),
+            workStatus = ServiceWorkStatus.WAITING
+        )
+
+        viewModelScope.launch {
+            try {
+                repository.createServiceInvoice(
+                    invoice = invoice,
+                    initialPaymentAmount = initialPaymentAmount,
+                    paymentMethod = paymentMethod,
+                    cashReceived = cashReceived,
+                    verifiedNonCash = verifiedNonCash
+                )
+                clearCart()
+                onSuccess(invoice.id)
+            } catch (error: Exception) {
+                onError(error.message ?: "Invoice gagal dibuat. Keranjang tetap dipertahankan.")
+            }
+        }
+    }
+
+    fun addServicePayment(
+        invoiceId: String,
+        amount: Int,
+        method: PaymentMethod,
+        cashReceived: Int?,
+        verifiedNonCash: Boolean,
+        note: String = "",
+        onDone: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                repository.addServicePayment(
+                    invoiceId = invoiceId,
+                    amount = amount,
+                    method = method,
+                    cashReceived = cashReceived,
+                    verifiedNonCash = verifiedNonCash,
+                    note = note
+                )
+                onDone()
+            } catch (error: Exception) {
+                onError(error.message ?: "Pembayaran gagal disimpan.")
+            }
+        }
+    }
+
+    fun updateServiceWorkStatus(
+        invoiceId: String,
+        status: ServiceWorkStatus,
+        onDone: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            try {
+                repository.updateServiceWorkStatus(invoiceId, status)
+                onDone()
+            } catch (error: Exception) {
+                onError(error.message ?: "Status pekerjaan gagal diperbarui.")
+            }
+        }
+    }
+
     // ---------- QRIS Generator ----------
     fun updateStaticQris(raw: String) {
         repository.updateStaticQris(raw)
     }
 
-    fun generateDynamicQris(amount: Int): String {
-        val storeCity = storeProfile.value.address.split(",").lastOrNull()?.trim().orEmpty().ifBlank { "INDONESIA" }
-        return QrisConverter.convertStaticToDynamic(staticQris.value, amount, storeCity)
-    }
-
     fun printQrisBill(amount: Int) {
+        val qrisPayload = QrisConverter.normalizeRawQris(staticQris.value)
+        require(
+            qrisPayload.isNotBlank() &&
+                !QrisConverter.isDemoSample(qrisPayload) &&
+                QrisConverter.validateQris(qrisPayload).isValid
+        ) { "QRIS merchant asli belum valid. Periksa Pengaturan QRIS sebelum mencetak." }
+
         val invoiceId = repository.nextInvoiceNumber()
-        val dynamicQris = generateDynamicQris(amount)
         val data = ThermalPrinter.buildQrisBillBytes(
             invoiceId = invoiceId,
             tableNumber = selectedTable.value,
             amount = amount,
-            dynamicQrisPayload = dynamicQris,
+            qrisPayload = qrisPayload,
             settings = receiptSettings.value
         )
         printerManager.print(data)

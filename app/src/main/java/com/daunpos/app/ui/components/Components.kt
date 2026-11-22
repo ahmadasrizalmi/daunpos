@@ -345,7 +345,7 @@ fun QrisTutorialDialog(
                 TutorialStepItem(
                     number = "1",
                     title = "Foto / Screenshot QRIS (Paling Mudah)",
-                    desc = "Cukup foto stiker QRIS fisik toko Anda atau ambil screenshot QRIS dari m-Banking (BCA, Mandiri, BRI, DANA, GoPay, OVO, ShopeePay). Lalu klik tombol 'Scan / Pilih Foto QRIS'. DaunPOS membaca kodenya langsung secara offline!",
+                    desc = "Foto stiker QRIS statis resmi toko Anda atau pilih gambar QRIS merchant. Klik 'Scan / Pilih Foto QRIS'. DaunPOS membaca dan menyimpan payload asli tanpa menghapus spasi atau mengubah checksum. Setelah scan, pelanggan memasukkan nominal tagihan secara manual.",
                     isRecommended = true
                 )
 

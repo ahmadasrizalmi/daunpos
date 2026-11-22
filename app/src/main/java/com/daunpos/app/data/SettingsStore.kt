@@ -1,6 +1,7 @@
 package com.daunpos.app.data
 
 import android.content.Context
+import com.daunpos.app.data.qris.QrisConverter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +40,14 @@ class SettingsStore(context: Context) {
                 .putBoolean("mock_data_reset_v4_pending", false)
                 .commit()
         }
+
+        // Migrate QRIS yang rusak oleh versi lama yang menghapus spasi nama merchant.
+        // Hanya simpan hasil pemulihan jika checksum asli membuktikan satu kandidat yang valid.
+        val savedQris = prefs.getString("static_qris", "").orEmpty()
+        val restoredQris = QrisConverter.restoreMerchantNameWhitespaceIfCrcMatches(savedQris)
+        if (restoredQris != null && restoredQris != savedQris) {
+            prefs.edit().putString("static_qris", restoredQris).commit()
+        }
     }
 
     private val _receipt = MutableStateFlow(loadReceipt())
@@ -69,7 +78,11 @@ class SettingsStore(context: Context) {
         qris: String,
         isMultiUser: Boolean
     ) {
-        val cleanQris = qris.trim().replace("\\s+".toRegex(), "")
+        val cleanQris = QrisConverter.restoreMerchantNameWhitespaceIfCrcMatches(qris)
+            ?: QrisConverter.normalizeRawQris(qris)
+        require(cleanQris.isBlank() || QrisConverter.validateQris(cleanQris).isValid) {
+            "QRIS tidak valid. Periksa kembali string EMVCo dan checksum CRC16."
+        }
         val tax = 0
         val newProfile = StoreProfile(
             storeName = name.trim(),
@@ -133,7 +146,11 @@ class SettingsStore(context: Context) {
     }
 
     fun updateStaticQris(raw: String) {
-        val clean = raw.trim().replace("\\s+".toRegex(), "")
+        val clean = QrisConverter.restoreMerchantNameWhitespaceIfCrcMatches(raw)
+            ?: QrisConverter.normalizeRawQris(raw)
+        require(clean.isBlank() || QrisConverter.validateQris(clean).isValid) {
+            "QRIS tidak disimpan karena struktur EMVCo atau checksum CRC16 tidak valid."
+        }
         _staticQris.value = clean
         prefs.edit().putString("static_qris", clean).apply()
     }

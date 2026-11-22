@@ -81,11 +81,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.daunpos.app.DaunPOSViewModel
 import com.daunpos.app.data.BankAccountSettings
+import com.daunpos.app.data.BusinessCategory
 import com.daunpos.app.data.PaymentCompletionPolicy
 import com.daunpos.app.data.PinPolicy
 import com.daunpos.app.data.PaymentMethod
 import com.daunpos.app.data.formatRupiah
 import com.daunpos.app.data.formatDurationMinutes
+import com.daunpos.app.data.qris.DynamicQrisConverter
 import com.daunpos.app.data.qris.QrisConverter
 import com.daunpos.app.notification.BankNotificationEvent
 import com.daunpos.app.notification.PaymentNotificationBridge
@@ -109,6 +111,12 @@ fun PaymentScreen(
     onBack: () -> Unit,
     onSuccess: (String) -> Unit
 ) {
+    val storeProfile by vm.storeProfile.collectAsState()
+    if (storeProfile.businessCategory == BusinessCategory.SERVICE) {
+        ServicePaymentScreen(vm = vm, onBack = onBack, onSuccess = onSuccess)
+        return
+    }
+
     val config = LocalConfiguration.current
     val isTablet = config.isTablet
     val compactPhone = config.screenWidthDp <= 360
@@ -724,6 +732,9 @@ private fun PaymentOptionsContent(
     val context = LocalContext.current
     val bluetooth by vm.bluetoothState.collectAsState()
     val staticQris by vm.staticQris.collectAsState()
+    val dynamicQrisConverter = remember { DynamicQrisConverter() }
+    val qrisValidation = remember(staticQris) { QrisConverter.validateQris(staticQris) }
+    val qrisReady = staticQris.isNotBlank() && qrisValidation.isValid && !QrisConverter.isDemoSample(staticQris)
     var showTutorialDialog by remember { mutableStateOf(false) }
     var showNotificationNoticeDialog by remember { mutableStateOf(false) }
     var qrisScanFeedback by remember { mutableStateOf<String?>(null) }
@@ -895,7 +906,7 @@ private fun PaymentOptionsContent(
             }
 
             PaymentMethod.QRIS -> {
-                if (staticQris.isBlank()) {
+                if (!qrisReady) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -924,13 +935,19 @@ private fun PaymentOptionsContent(
                                 )
                             }
                             Text(
-                                text = "QRIS Toko Belum Dikonfigurasi",
+                                text = "QRIS Belum Siap Digunakan",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Ink
                             )
                             Text(
-                                text = "Silakan scan foto stiker QRIS merchant Anda atau gunakan QRIS contoh untuk mode demo.",
+                                text = when {
+                                    staticQris.isBlank() -> "Unggah foto QRIS merchant asli melalui menu Pengaturan."
+                                    QrisConverter.isDemoSample(staticQris) -> "QRIS contoh hanya untuk simulasi dan tidak dapat menerima pembayaran."
+                                    else -> "QRIS tersimpan tidak valid: " +
+                                        (qrisValidation.errors.firstOrNull() ?: "periksa struktur EMVCo dan CRC16") +
+                                        ". Unggah ulang foto QRIS merchant asli melalui Pengaturan."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = InkSoft,
                                 textAlign = TextAlign.Center
@@ -970,15 +987,22 @@ private fun PaymentOptionsContent(
                         QrisTutorialDialog(onDismiss = { showTutorialDialog = false })
                     }
                 } else {
-                    // Generate Real Dynamic QRIS Payload & Real Bitmap
-                    val dynamicPayload = remember(staticQris, total) {
-                        vm.generateDynamicQris(total)
+                    // QRIS dinamis: nominal transaksi ditanam ke payload (Tag 54) dan CRC dihitung ulang,
+                    // mengikuti teknik BITS-QRIS-Converter yang telah teruji sampai pembayaran.
+                    val totalAmount = total
+                    val qrisPayload = remember(staticQris, totalAmount) {
+                        runCatching {
+                            dynamicQrisConverter.generateDynamicQris(
+                                staticQris = staticQris,
+                                amount = totalAmount.toDouble()
+                            )
+                        }.getOrElse { QrisConverter.normalizeRawQris(staticQris) }
                     }
-                    val merchantInfo = remember(dynamicPayload) {
-                        QrisConverter.parseMerchantInfo(dynamicPayload)
+                    val merchantInfo = remember(qrisPayload) {
+                        QrisConverter.parseMerchantInfo(qrisPayload)
                     }
-                    val qrBitmap = remember(dynamicPayload) {
-                        runCatching { QrisConverter.generateQrBitmap(dynamicPayload, 512) }.getOrNull()
+                    val qrBitmap = remember(qrisPayload) {
+                        runCatching { QrisConverter.generateQrBitmap(qrisPayload, 512) }.getOrNull()
                     }
 
                     var qrisPrintedMessage by remember { mutableStateOf<String?>(null) }
@@ -1024,7 +1048,7 @@ private fun PaymentOptionsContent(
                                 if (qrBitmap != null) {
                                     Image(
                                         bitmap = qrBitmap.asImageBitmap(),
-                                        contentDescription = "QRIS Dinamis Asli",
+                                        contentDescription = "QRIS Statis Merchant",
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 } else {
@@ -1032,7 +1056,7 @@ private fun PaymentOptionsContent(
                                 }
                             }
 
-                            // Locked Amount Banner
+                            // Nominal ditampilkan sebagai referensi; QRIS statis tidak mengunci nominal.
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
@@ -1040,15 +1064,19 @@ private fun PaymentOptionsContent(
                                     .padding(horizontal = 14.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Filled.Lock, contentDescription = null, tint = GreenDeep, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(6.dp))
                                 Text(
-                                    "Nominal Terkunci: ${formatRupiah(total)}",
+                                    "Total tagihan: " + formatRupiah(total),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = GreenDeep,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
+                            Text(
+                                "Setelah memindai QRIS, pelanggan harus memasukkan nominal tagihan ini secara manual pada aplikasi bank/e-wallet.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkSoft,
+                                textAlign = TextAlign.Center
+                            )
 
                             // Auto-Verifikasi Bank & E-Wallet Status Banner
                             Row(

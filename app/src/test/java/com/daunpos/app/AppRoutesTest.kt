@@ -23,4 +23,9 @@ class AppRoutesTest {
     fun detailRouteAlsoEncodesInvoiceNumberAsSinglePathSegment() {
         assertEquals("detail/%23INV-0001", AppRoutes.detail("#INV-0001"))
     }
+
+    @Test
+    fun serviceInvoiceRouteEncodesInvoiceNumberAsSinglePathSegment() {
+        assertEquals("service_invoice/%23INV-0001", AppRoutes.serviceInvoice("#INV-0001"))
+    }
 }

@@ -13,17 +13,30 @@ android {
         applicationId = "com.daunpos.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 9
-        versionName = "2.1.2"
+        versionCode = 12
+        versionName = "2.3.0"
     }
 
     signingConfigs {
         // Keystore tidak di-commit ke repo (lihat .gitignore).
         // Untuk rilis, sediakan keystore/daunpos-release.jks secara lokal atau via CI secret.
         val keystoreFile = rootProject.file("keystore/daunpos-release.jks")
+        // Kredensial signing: env var (CI) atau file lokal keystore/signing.properties (di-gitignore).
+        val signingProps = rootProject.file("keystore/signing.properties")
+        val localCreds: Map<String, String> = if (signingProps.exists()) {
+            signingProps.readLines()
+                .filter { it.contains('=') && !it.startsWith("#") }
+                .associate {
+                    val idx = it.indexOf('=')
+                    it.substring(0, idx).trim() to it.substring(idx + 1).trim()
+                }
+        } else emptyMap()
         val releaseStorePassword = System.getenv("DAUNPOS_STORE_PASSWORD")
+            ?: localCreds["storePassword"]
         val releaseKeyAlias = System.getenv("DAUNPOS_KEY_ALIAS")
+            ?: localCreds["keyAlias"]
         val releaseKeyPassword = System.getenv("DAUNPOS_KEY_PASSWORD")
+            ?: localCreds["keyPassword"]
         if (keystoreFile.exists() &&
             !releaseStorePassword.isNullOrBlank() &&
             !releaseKeyAlias.isNullOrBlank() &&
@@ -49,6 +62,10 @@ android {
             )
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
 
     compileOptions {

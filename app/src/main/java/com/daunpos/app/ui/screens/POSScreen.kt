@@ -406,7 +406,11 @@ fun POSScreen(
                                 .fillMaxWidth()
                                 .height(48.dp)
                         ) {
-                            Text("Bayar " + formatRupiah(vm.cartTotal), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text(
+                                if (isService) "Buat Invoice" else "Bayar " + formatRupiah(vm.cartTotal),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            )
                         }
                     }
                 }
@@ -653,7 +657,7 @@ fun POSScreen(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().height(52.dp)
                 ) {
-                    Text("Lanjut ke Pembayaran", fontWeight = FontWeight.Bold)
+                    Text(if (isService) "Lanjut ke Invoice" else "Lanjut ke Pembayaran", fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(8.dp))
             }

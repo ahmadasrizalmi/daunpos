@@ -86,27 +86,57 @@ object QrisConverter {
     }
 
     /**
-     * Membersihkan dan memperbaiki malformasi umum pada string QRIS input,
-     * seperti kasus di mana Tag 59 (Nama Merchant) kelebihan 1 karakter panjang
-     * sehingga menelan digit '6' pertama dari Tag 60 (Kota Merchant e.g. "5909DNAPHOTO6010YOGYAKARTA").
+     * Normalisasi aman untuk payload EMVCo.
+     * Hanya menghapus pembungkus baris/tab; spasi di dalam nilai TLV wajib dipertahankan
+     * karena spasi merupakan bagian dari nama merchant/kota dan ikut dihitung dalam CRC16.
      */
-    fun sanitizeRawQris(raw: String): String {
-        var clean = raw.trim().replace("[\r\n\t]+".toRegex(), "")
-        // Deteksi Tag 59 menelan digit '6' dari Tag 60:
-        // Pola: 59(Length)(Nama)6(0)(LengthKota)(Kota)
-        val tag59CorruptedRegex = Regex("59(\\d{2})([A-Za-z0-9 ]+?)6(0\\d{2}[A-Za-z ]+)")
-        val match = tag59CorruptedRegex.find(clean)
-        if (match != null) {
-            val declaredLen = match.groupValues[1].toIntOrNull() ?: 0
-            val name = match.groupValues[2]
-            val rest = match.groupValues[3]
-            if (declaredLen == name.length + 1 && rest.startsWith("0")) {
-                val fixedTag59 = "59" + name.length.toString().padStart(2, '0') + name
-                val fixedTag60 = "6" + rest
-                clean = clean.substring(0, match.range.first) + fixedTag59 + fixedTag60 + clean.substring(match.range.last + 1)
+    fun normalizeRawQris(raw: String): String =
+        raw.trim().replace("\r", "").replace("\n", "").replace("\t", "")
+
+    /**
+     * Dipertahankan untuk kompatibilitas pemanggil lama.
+     * Fungsi ini tidak boleh mengubah nilai TLV atau memperbaiki payload secara diam-diam.
+     */
+    fun sanitizeRawQris(raw: String): String = normalizeRawQris(raw)
+
+    /** QRIS contoh hanya untuk preview/pengujian, bukan untuk menerima pembayaran. */
+    fun isDemoSample(raw: String): Boolean =
+        normalizeRawQris(raw) == normalizeRawQris(DEMO_SAMPLE_STATIC_QRIS)
+
+    /**
+     * Memulihkan satu spasi merchant yang pernah terhapus oleh versi lama DaunPOS.
+     * Pemulihan hanya diterapkan jika tepat satu kandidat menghasilkan struktur EMVCo
+     * lengkap dan CRC16 yang sama dengan checksum asli. Jika ambigu, tidak ada perubahan.
+     */
+    fun restoreMerchantNameWhitespaceIfCrcMatches(raw: String): String? {
+        val clean = normalizeRawQris(raw)
+        if (clean.isBlank()) return null
+        if (validateQris(clean).isValid) return clean
+
+        val match = Regex("59(\\d{2})([A-Za-z0-9]+)6(0\\d{2}[A-Za-z ]+)").find(clean)
+            ?: return null
+        val declaredLength = match.groupValues[1].toIntOrNull() ?: return null
+        val compactName = match.groupValues[2]
+        val cityTail = match.groupValues[3]
+        if (compactName.length < 2 || declaredLength != compactName.length + 1) return null
+
+        val prefix = clean.substring(0, match.range.first)
+        val suffix = clean.substring(match.range.last + 1)
+        val validCandidates = (1 until compactName.length).mapNotNull { splitAt ->
+            val restoredName = compactName.substring(0, splitAt) + " " + compactName.substring(splitAt)
+            val candidate = buildString {
+                append(prefix)
+                append("59")
+                append(declaredLength.toString().padStart(2, '0'))
+                append(restoredName)
+                append("6")
+                append(cityTail)
+                append(suffix)
             }
-        }
-        return clean
+            candidate.takeIf { validateQris(it).isValid }
+        }.distinct()
+
+        return validCandidates.singleOrNull()
     }
 
     /**
@@ -136,7 +166,7 @@ object QrisConverter {
      * - Informasi akun merchant (Tag 26..51)
      */
     fun validateQris(raw: String): QrisValidationResult {
-        val clean = raw.trim().replace("[\r\n\t]+".toRegex(), "")
+        val clean = normalizeRawQris(raw)
         if (clean.isBlank()) {
             return QrisValidationResult(false, listOf("String QRIS kosong"))
         }
@@ -153,16 +183,22 @@ object QrisConverter {
             return QrisValidationResult(false, listOf("Gagal mengurai struktur TLV QRIS"))
         }
 
-        // Validasi CRC16
-        val crcTlv = tlvs.find { it.tag == "63" }
-        if (crcTlv != null && clean.contains("6304")) {
-            val withoutCrc = clean.substring(0, clean.lastIndexOf("6304") + 4)
+        // Seluruh string harus habis terurai sebagai TLV; data sisa menandakan payload terpotong/rusak.
+        val parsedLength = tlvs.sumOf { 4 + it.length }
+        if (parsedLength != clean.length) {
+            errors.add("Struktur TLV tidak lengkap atau panjang salah (terurai " + parsedLength + " dari " + clean.length + " karakter)")
+        }
+
+        // Tag 63 wajib menjadi TLV terakhir dan checksum harus mencakup seluruh payload sampai "6304".
+        val crcTlv = tlvs.lastOrNull()?.takeIf { it.tag == "63" && it.length == 4 }
+        if (crcTlv != null && clean.endsWith("6304" + crcTlv.value, ignoreCase = true)) {
+            val withoutCrc = clean.dropLast(4)
             val expectedCrc = calculateCrc16(withoutCrc)
             if (!expectedCrc.equals(crcTlv.value, ignoreCase = true)) {
-                errors.add("CRC tidak cocok: dihitung $expectedCrc, tertera ${crcTlv.value}")
+                errors.add("CRC tidak cocok: dihitung " + expectedCrc + ", tertera " + crcTlv.value)
             }
         } else {
-            errors.add("Tag 63 (CRC) tidak ditemukan")
+            errors.add("Tag 63 (CRC) tidak ditemukan di akhir payload atau formatnya tidak valid")
         }
 
         val presentTags = tlvs.map { it.tag }.toSet()
@@ -212,10 +248,13 @@ object QrisConverter {
      * 6. Pastikan Tag 58 ('ID') dan Tag 60 (Merchant City) terjamin ada.
      * 7. Hitung ulang Checksum CRC16-CCITT (Tag 63).
      */
+    @Deprecated("QRIS dinamis harus diterbitkan oleh PJP/acquirer resmi; jangan mengubah QRIS statis secara lokal.")
     fun convertStaticToDynamic(staticQris: String, amount: Int, fallbackCity: String = "INDONESIA"): String {
-        val clean = staticQris.trim().replace("[\r\n\t]+".toRegex(), "")
-        if (clean.isBlank() || clean.length < 10) return clean
+        val clean = normalizeRawQris(staticQris)
+        if (clean.isBlank()) return clean
 
+        // Fungsi legacy ini hanya dipertahankan untuk kompatibilitas pengujian.
+        // Alur pembayaran aplikasi tidak boleh menggunakannya; QRIS dinamis harus diterbitkan PJP/acquirer.
         val tlvs = parseTlvs(clean)
         if (tlvs.isEmpty()) return clean
 
@@ -293,7 +332,7 @@ object QrisConverter {
      * Mem-parsing informasi merchant yang terkandung dalam QRIS (Nama, Kota, NMID, Nominal, Status CRC).
      */
     fun parseMerchantInfo(qris: String): QrisMerchantInfo {
-        val clean = qris.trim().replace("[\r\n\t]+".toRegex(), "")
+        val clean = normalizeRawQris(qris)
         if (clean.isBlank()) return QrisMerchantInfo()
 
         val tlvs = parseTlvs(clean)
@@ -326,12 +365,12 @@ object QrisConverter {
             }
         }
 
-        // Validasi integritas CRC16
-        val crcTlv = tlvs.find { it.tag == "63" }
-        val isValidCrc = if (crcTlv != null && clean.contains("6304")) {
-            val withoutCrc = clean.substring(0, clean.lastIndexOf("6304") + 4)
-            calculateCrc16(withoutCrc).equals(crcTlv.value, ignoreCase = true)
-        } else false
+        // Validasi integritas CRC16 dan kelengkapan struktur TLV.
+        val crcTlv = tlvs.lastOrNull()?.takeIf { it.tag == "63" && it.length == 4 }
+        val isValidCrc = crcTlv != null &&
+            tlvs.sumOf { 4 + it.length } == clean.length &&
+            clean.endsWith("6304" + crcTlv.value, ignoreCase = true) &&
+            calculateCrc16(clean.dropLast(4)).equals(crcTlv.value, ignoreCase = true)
 
         return QrisMerchantInfo(
             merchantName = merchantName,

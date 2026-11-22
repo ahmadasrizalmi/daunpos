@@ -77,43 +77,50 @@ class QrisConverterTest {
     }
 
     @Test
-    fun testMissingTag60AutoRepaired() {
-        // Payload tanpa Tag 60 (Merchant City)
+    fun testMissingTag60IsRejectedByPaymentValidation() {
+        // QRIS tanpa Tag 60 tidak boleh disimpan atau digunakan dalam alur pembayaran.
         val staticMissing60 = "00020101021126610014COM.GO-JEK.WWW01189360091438110491800210G8110491800303UMI51440014ID.CO.QRIS.WWW0215ID10254436457060303UMI5204733353033605802ID5909DNAPHOTO663046DD0"
-        val dynamicPayload = QrisConverter.convertStaticToDynamic(staticMissing60, 46200, "BANDUNG")
-
-        val tlvs = QrisConverter.parseTlvs(dynamicPayload)
-        val tag60 = tlvs.find { it.tag == "60" }
-        assertNotNull("Tag 60 harus otomatis disisipkan jika tidak ada pada payload asal", tag60)
-        assertEquals("BANDUNG", tag60?.value)
-
-        val validation = QrisConverter.validateQris(dynamicPayload)
-        assertTrue("Payload dinamis hasil perbaikan harus valid", validation.isValid)
+        val validation = QrisConverter.validateQris(staticMissing60)
+        assertFalse(validation.isValid)
+        assertTrue(validation.errors.any { it.contains("60") || it.contains("TLV") || it.contains("CRC") })
     }
 
     @Test
-    fun testTag59TypoAutoRepairedAndTag60Restored() {
-        // String di mana Tag 59 panjangnya tertulis 09 sehingga menelan digit '6' pertama dari Tag 60 ("6010YOGYAKARTA")
+    fun testLegacyWhitespaceLossIsRestoredOnlyWhenOriginalCrcMatches() {
+        // Versi lama menghapus spasi "DNA PHOTO", tetapi checksum asli masih menyimpan bukti payload.
         val corrupted = "00020101021126610014COM.GO-JEK.WWW01189360091438110491800210G8110491800303UMI51440014ID.CO.QRIS.WWW0215ID10254436457060303UMI5204733353033605802ID5909DNAPHOTO6010YOGYAKARTA61055525162070703A016304749C"
-        
-        val sanitized = QrisConverter.sanitizeRawQris(corrupted)
-        assertTrue(sanitized.contains("5908DNAPHOTO6010YOGYAKARTA"))
 
-        val info = QrisConverter.parseMerchantInfo(corrupted)
-        assertEquals("Nama merchant harus dibersihkan dari angka 6 menjadi DNAPHOTO", "DNAPHOTO", info.merchantName)
-        assertEquals("Kota merchant harus berhasil dipulihkan menjadi YOGYAKARTA", "YOGYAKARTA", info.city)
+        assertFalse("Payload yang kehilangan spasi tidak boleh dianggap valid", QrisConverter.validateQris(corrupted).isValid)
+        assertEquals("Parser tidak boleh mengubah payload diam-diam", corrupted, QrisConverter.sanitizeRawQris(corrupted))
 
-        // Konversi ke dinamis
-        val dynamic = QrisConverter.convertStaticToDynamic(corrupted, 22000)
-        val dynamicInfo = QrisConverter.parseMerchantInfo(dynamic)
-        assertEquals("DNAPHOTO", dynamicInfo.merchantName)
-        assertEquals("YOGYAKARTA", dynamicInfo.city)
-        assertEquals(22000, dynamicInfo.amount)
-        assertTrue(dynamicInfo.isValidCrc)
+        val restored = QrisConverter.restoreMerchantNameWhitespaceIfCrcMatches(corrupted)
+        assertNotNull("Satu pemulihan yang cocok dengan CRC asli harus ditemukan", restored)
+        assertTrue(restored!!.contains("5909DNA PHOTO6010YOGYAKARTA"))
+        assertTrue("Payload hasil pemulihan harus valid", QrisConverter.validateQris(restored).isValid)
+
+        val info = QrisConverter.parseMerchantInfo(restored)
+        assertEquals("DNA PHOTO", info.merchantName)
+        assertEquals("YOGYAKARTA", info.city)
+        assertEquals("ID1025443645706", info.nmid)
+        assertTrue(info.isValidCrc)
+    }
+
+    @Test
+    fun testMerchantNameSpacesArePreservedDuringNormalization() {
+        val original = "00020101021126610014COM.GO-JEK.WWW01189360091438110491800210G8110491800303UMI51440014ID.CO.QRIS.WWW0215ID10254436457060303UMI5204733353033605802ID5909DNA PHOTO6010YOGYAKARTA61055525162070703A016304749C"
+
+        assertEquals(original, QrisConverter.normalizeRawQris(original))
+        val info = QrisConverter.parseMerchantInfo(original)
+        assertEquals("DNA PHOTO", info.merchantName)
+        assertEquals("YOGYAKARTA", info.city)
+        assertTrue("CRC asli harus tetap valid ketika spasi merchant dipertahankan", info.isValidCrc)
+        assertTrue(QrisConverter.validateQris(original).isValid)
     }
 
     @Test
     fun testCrcCalculationConsistency() {
+        assertEquals("29B1", QrisConverter.calculateCrc16("123456789"))
+
         val prefix = "00020101021153033605802ID5908TESTKAFE6007BANDUNG6304"
         val crc = QrisConverter.calculateCrc16(prefix)
         assertEquals(4, crc.length)

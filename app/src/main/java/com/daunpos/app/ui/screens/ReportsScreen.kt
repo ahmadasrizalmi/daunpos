@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daunpos.app.DaunPOSViewModel
+import com.daunpos.app.data.BusinessCategory
 import com.daunpos.app.data.Exporter
 import com.daunpos.app.data.ReportAnalytics
 import com.daunpos.app.data.Transaction
@@ -73,6 +75,17 @@ import java.util.Locale
 
 private val filters = listOf("Hari Ini", "Minggu Ini", "Bulan Ini")
 
+private val categoryColors = listOf(
+    Color(0xFF2FA36B),
+    Color(0xFF1F7A8C),
+    Color(0xFFF4A259),
+    Color(0xFF8E7CC3),
+    Color(0xFFE76F51),
+    Color(0xFF5C946E),
+    Color(0xFF4C7A9D),
+    Color(0xFFC29B6B)
+)
+
 @Composable
 fun ReportsScreen(
     vm: DaunPOSViewModel,
@@ -82,7 +95,9 @@ fun ReportsScreen(
     val isTablet = config.isTablet
 
     val transactions by vm.transactions.collectAsState()
+    val serviceInvoices by vm.serviceInvoices.collectAsState()
     val storeProfile by vm.storeProfile.collectAsState()
+    val isService = storeProfile.businessCategory == BusinessCategory.SERVICE
     var filter by remember { mutableStateOf("Hari Ini") }
     var exportMenu by remember { mutableStateOf(false) }
     var exportFeedback by remember { mutableStateOf<String?>(null) }
@@ -107,6 +122,11 @@ fun ReportsScreen(
     }.timeInMillis
 
     val filtered = transactions.filter { it.dateTime in periodStart..nowMillis }
+    val filteredServiceInvoices = serviceInvoices.filter { it.createdAt in periodStart..nowMillis }
+    val servicePaymentsInPeriod = serviceInvoices.flatMap { it.payments }.filter { it.paidAt in periodStart..nowMillis }
+    val serviceInvoiceValue = filteredServiceInvoices.sumOf { it.total.toLong() }
+    val serviceOutstanding = filteredServiceInvoices.sumOf { it.balance.toLong() }
+    val serviceCollected = servicePaymentsInPeriod.sumOf { it.amount.toLong() }
     val summary = remember(filtered) { ReportAnalytics.summarize(filtered) }
     val totalRevenue = summary.revenue
     val grossProfitLabel = summary.grossProfit?.let { formatRupiah(it) } ?: "Belum lengkap"
@@ -179,10 +199,10 @@ fun ReportsScreen(
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Laporan Penjualan", style = MaterialTheme.typography.headlineSmall, color = Ink, fontWeight = FontWeight.Bold)
-                    Text("Ringkasan omzet dan profit usaha", style = MaterialTheme.typography.bodySmall, color = InkSoft)
+                    Text(if (isService) "Laporan Jasa" else "Laporan Penjualan", style = MaterialTheme.typography.headlineSmall, color = Ink, fontWeight = FontWeight.Bold)
+                    Text(if (isService) "Ringkasan invoice, pembayaran, dan piutang" else "Ringkasan omzet dan profit usaha", style = MaterialTheme.typography.bodySmall, color = InkSoft)
                 }
-                Box {
+                if (!isService) Box {
                     IconButton(onClick = { exportMenu = true }) {
                         Icon(Icons.Filled.Download, contentDescription = "Ekspor", tint = GreenDeep)
                     }
@@ -284,9 +304,20 @@ fun ReportsScreen(
             }
         }
 
-        // Core business KPIs: omzet, gross profit, transactions, and units sold.
+        // Category-aware KPIs: service revenue is recognized through payment ledger entries.
         item {
-            if (isTablet) {
+            if (isService) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MetricCard("Invoice terbit", filteredServiceInvoices.size.toString(), "#", Modifier.weight(1f))
+                        MetricCard("Nilai invoice", formatRupiah(serviceInvoiceValue), "Rp", Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MetricCard("Pembayaran masuk", formatRupiah(serviceCollected), "✓", Modifier.weight(1f))
+                        MetricCard("Sisa tagihan", formatRupiah(serviceOutstanding), "…", Modifier.weight(1f))
+                    }
+                }
+            } else if (isTablet) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MetricCard("Omzet", formatRupiah(totalRevenue), "Rp", Modifier.weight(1f))
                     MetricCard("Profit Kotor", grossProfitLabel, "↗", Modifier.weight(1f))
@@ -307,7 +338,7 @@ fun ReportsScreen(
             }
         }
 
-        if (summary.transactionsWithoutCost > 0) {
+        if (!isService && summary.transactionsWithoutCost > 0) {
             item {
                 Box(
                     modifier = Modifier
@@ -329,42 +360,123 @@ fun ReportsScreen(
             }
         }
 
-        // Chart & Trend
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color.White)
-                    .border(1.dp, Line, RoundedCornerShape(18.dp))
-                    .padding(20.dp)
-            ) {
-                Column {
-                    Text("Tren Penjualan", style = MaterialTheme.typography.titleMedium, color = Ink, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(14.dp))
-                    SalesBarChart(filtered)
+        if (isService) {
+            item {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)
+                        .border(1.dp, Line, RoundedCornerShape(18.dp)).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Ringkasan pembayaran jasa", style = MaterialTheme.typography.titleMedium, color = Ink, fontWeight = FontWeight.Bold)
+                    Text("${servicePaymentsInPeriod.size} pembayaran dicatat pada periode ini.", style = MaterialTheme.typography.bodySmall, color = InkSoft)
+                    Text("Nilai tagihan dihitung dari invoice yang diterbitkan pada periode terpilih. Pembayaran masuk dihitung dari catatan DP, cicilan, dan pelunasan berdasarkan tanggal pembayaran.", style = MaterialTheme.typography.bodySmall, color = InkSoft)
                 }
             }
         }
 
-        // Transaction list / Table
-        item {
-            Text("Riwayat Transaksi", style = MaterialTheme.typography.titleMedium, color = Ink, fontWeight = FontWeight.Bold)
+        if (!isService) {
+            val categoryRows = ReportAnalytics.salesByCategory(filtered)
+            if (categoryRows.isNotEmpty()) {
+                item {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)
+                            .border(1.dp, Line, RoundedCornerShape(18.dp)).padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            "Penjualan per Kategori",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Ink,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Dihitung dari snapshot kategori saat transaksi, sehingga data historis tidak berubah ketika kategori diedit atau dibuat baru.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkSoft
+                        )
+                        categoryRows.forEachIndexed { index, row ->
+                            val maxAmount = categoryRows.maxOf { it.amount }.coerceAtLeast(1L)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(
+                                            categoryColors[index % categoryColors.size]
+                                        )
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    row.category,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Ink,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        formatRupiah(row.amount),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Ink
+                                    )
+                                    Text(
+                                        "${row.itemSold} $itemLabel • ${row.transactionCount} transaksi",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = InkSoft
+                                    )
+                                }
+                            }
+                            // Progress bar
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(0xFFEDEFF1))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(row.amount.toFloat() / maxAmount)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(50))
+                                        .background(categoryColors[index % categoryColors.size])
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
-        items(filtered, key = { it.id }) { tx ->
-            TransactionRow(tx = tx, onClick = { onOpenDetail(tx.id) })
-        }
-
-        if (filtered.isEmpty()) {
+        if (!isService) {
+            // Chart & transaction history apply to F&B and Retail POS transactions.
             item {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                        .background(Color.White).border(1.dp, Line, RoundedCornerShape(18.dp)).padding(20.dp)
                 ) {
-                    Text("Belum ada transaksi untuk periode ini.", style = MaterialTheme.typography.bodyMedium, color = InkSoft)
+                    Column {
+                        Text("Tren Penjualan", style = MaterialTheme.typography.titleMedium, color = Ink, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(14.dp))
+                        SalesBarChart(filtered)
+                    }
+                }
+            }
+            item {
+                Text("Riwayat Transaksi", style = MaterialTheme.typography.titleMedium, color = Ink, fontWeight = FontWeight.Bold)
+            }
+            items(filtered, key = { it.id }) { tx ->
+                TransactionRow(tx = tx, onClick = { onOpenDetail(tx.id) })
+            }
+            if (filtered.isEmpty()) {
+                item {
+                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                        Text("Belum ada transaksi untuk periode ini.", style = MaterialTheme.typography.bodyMedium, color = InkSoft)
+                    }
                 }
             }
         }

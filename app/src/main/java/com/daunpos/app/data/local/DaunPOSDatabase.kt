@@ -14,9 +14,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         UserEntity::class,
         ShiftEntity::class,
         StoreProfileEntity::class,
-        StoreStaffEntity::class
+        StoreStaffEntity::class,
+        ServiceOrderEntity::class,
+        ServicePaymentEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class DaunPOSDatabase : RoomDatabase() {
@@ -27,6 +29,8 @@ abstract class DaunPOSDatabase : RoomDatabase() {
     abstract fun shiftDao(): ShiftDao
     abstract fun storeProfileDao(): StoreProfileDao
     abstract fun storeStaffDao(): StoreStaffDao
+    abstract fun serviceOrderDao(): ServiceOrderDao
+    abstract fun servicePaymentDao(): ServicePaymentDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -151,9 +155,51 @@ abstract class DaunPOSDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `service_orders` (
+                        `id` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `customerName` TEXT NOT NULL,
+                        `customerPhone` TEXT NOT NULL,
+                        `itemsJson` TEXT NOT NULL,
+                        `subtotal` INTEGER NOT NULL,
+                        `discount` INTEGER NOT NULL,
+                        `tax` INTEGER NOT NULL,
+                        `total` INTEGER NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `workStatus` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `service_payments` (
+                        `id` TEXT NOT NULL,
+                        `invoiceId` TEXT NOT NULL,
+                        `paidAt` INTEGER NOT NULL,
+                        `amount` INTEGER NOT NULL,
+                        `paymentMethod` TEXT NOT NULL,
+                        `paymentKind` TEXT NOT NULL,
+                        `cashReceived` INTEGER,
+                        `changeAmount` INTEGER,
+                        `note` TEXT NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`invoiceId`) REFERENCES `service_orders`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_service_payments_invoiceId ON service_payments(invoiceId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_service_payments_paidAt ON service_payments(paidAt)")
+            }
+        }
+
         fun build(context: Context): DaunPOSDatabase =
             Room.databaseBuilder(context, DaunPOSDatabase::class.java, "daunpos.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_1_3, MIGRATION_3_4, MIGRATION_1_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_1_3, MIGRATION_3_4, MIGRATION_1_4, MIGRATION_4_5, MIGRATION_5_6)
                 .addCallback(SeedCallback)
                 .build()
     }

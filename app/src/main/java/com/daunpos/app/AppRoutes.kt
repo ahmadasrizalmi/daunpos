@@ -23,4 +23,12 @@ object AppRoutes {
             .replace("+", "%20")
         return "detail/$encodedId"
     }
+
+    fun serviceInvoice(invoiceId: String): String {
+        require(invoiceId.isNotBlank()) { "ID invoice wajib diisi." }
+        val encodedId = URLEncoder
+            .encode(invoiceId, StandardCharsets.UTF_8.name())
+            .replace("+", "%20")
+        return "service_invoice/$encodedId"
+    }
 }

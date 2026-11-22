@@ -42,9 +42,9 @@ class BusinessCategoryTest {
         assertEquals(0, service.defaultTax)
         assertEquals("Layanan", service.itemLabel)
         assertTrue(service.defaultProductCategories.contains("Perawatan"))
-        assertTrue(service.features.contains("Daftar Layanan"))
-        assertTrue(service.features.contains("Estimasi Durasi"))
-        assertTrue(service.features.contains("Catatan Pesanan"))
+        assertTrue(service.features.contains("Invoice & DP"))
+        assertTrue(service.features.contains("Status Pengerjaan"))
+        assertTrue(service.features.contains("Pelunasan"))
         assertFalse(service.features.any { it.contains("Staf", ignoreCase = true) })
     }
 

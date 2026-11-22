@@ -370,4 +370,29 @@ object Exporter {
         if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(chooser)
     }
+
+    /**
+     * Bagikan file langsung ke WhatsApp (termasuk WhatsApp Business) dengan teks ringkasan.
+     * Fallback ke chooser generik bila WhatsApp tidak terpasang.
+     */
+    fun shareFileToWhatsApp(context: Context, file: File, mimeType: String, message: String) {
+        val uri: Uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            file
+        )
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = mimeType
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, message)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val whatsapp = listOf("com.whatsapp", "com.whatsapp.w4b")
+            .firstOrNull { pkg -> runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess }
+        if (whatsapp != null) {
+            send.setPackage(whatsapp)
+        }
+        if (context !is Activity) send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(send)
+    }
 }

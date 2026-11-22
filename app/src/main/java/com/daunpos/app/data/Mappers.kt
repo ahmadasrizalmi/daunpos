@@ -127,7 +127,8 @@ fun TransactionEntity.toDomain(): Transaction {
                 costPrice = if (obj.has("costPrice") && !obj.isNull("costPrice")) obj.optInt("costPrice").takeIf { it >= 0 } else null,
                 unitLabel = obj.optString("unitLabel", "unit"),
                 description = obj.optString("description", ""),
-                durationMinutes = obj.optInt("durationMinutes", 0).coerceAtLeast(0)
+                durationMinutes = obj.optInt("durationMinutes", 0).coerceAtLeast(0),
+                category = obj.optString("category", "Lainnya").ifBlank { "Lainnya" }
             )
         }
     }.getOrDefault(emptyList())
@@ -164,6 +165,7 @@ fun Transaction.toEntity(): TransactionEntity {
                 put("unitLabel", item.unitLabel)
                 put("description", item.description)
                 put("durationMinutes", item.durationMinutes)
+                put("category", item.category)
                 if (item.costPrice == null) put("costPrice", org.json.JSONObject.NULL) else put("costPrice", item.costPrice)
             }
         )

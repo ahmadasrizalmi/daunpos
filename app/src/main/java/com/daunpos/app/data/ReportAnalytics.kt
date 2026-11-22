@@ -25,6 +25,13 @@ data class DailySalesBucket(
     val transactionCount: Int
 )
 
+data class CategorySalesRow(
+    val category: String,
+    val itemSold: Long,
+    val amount: Long,
+    val transactionCount: Int
+)
+
 object ReportAnalytics {
     fun summarize(transactions: List<Transaction>): ReportSummary {
         val successful = transactions.filter { it.status == "SUKSES" }
@@ -88,5 +95,33 @@ object ReportAnalytics {
                 )
             }
             .sortedBy { it.dayStartMillis }
+    }
+
+    /**
+     * Penjualan per kategori dihitung dari snapshot kategori pada OrderItem saat checkout,
+     * bukan dari kategori master produk saat ini. Dengan ini kategori yang dibuat, diubah,
+     * atau dihapus di kemudian hari tidak akan menggeser data laporan historis.
+     */
+    fun salesByCategory(transactions: List<Transaction>): List<CategorySalesRow> {
+        val successful = transactions.filter { it.status == "SUKSES" }
+        data class Accumulator(var itemSold: Long = 0L, var amount: Long = 0L, val txIds: MutableSet<String> = mutableSetOf())
+        val perCategory = LinkedHashMap<String, Accumulator>()
+        for (tx in successful) {
+            for (item in tx.items) {
+                val category = item.category.ifBlank { "Lainnya" }
+                val acc = perCategory.getOrPut(category) { Accumulator() }
+                acc.itemSold += item.quantity.toLong()
+                acc.amount += item.price.toLong() * item.quantity.toLong()
+                acc.txIds.add(tx.id)
+            }
+        }
+        return perCategory.map { (category, acc) ->
+            CategorySalesRow(
+                category = category,
+                itemSold = acc.itemSold,
+                amount = acc.amount,
+                transactionCount = acc.txIds.size
+            )
+        }.sortedByDescending { it.amount }
     }
 }

@@ -245,9 +245,9 @@ fun StoreSetupScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // Section 2: QRIS Mandiri
-                SectionCard(title = "QRIS Dinamis Mandiri", icon = Icons.Filled.QrCode) {
+                SectionCard(title = "QRIS Statis Merchant", icon = Icons.Filled.QrCode) {
                     Text(
-                        text = "Gunakan stiker QRIS statis merchant Anda (BCA, Mandiri, BRI, Dana, GoPay, OVO). Sistem akan mengonversinya menjadi dinamis dengan nominal transaksi otomatis.",
+                        text = "Unggah stiker QRIS statis resmi merchant Anda. DaunPOS akan menampilkan kode asli tanpa mengubahnya; pelanggan memasukkan nominal tagihan secara manual pada aplikasi bank/e-wallet.",
                         fontSize = 12.sp,
                         color = InkSoft,
                         lineHeight = 16.sp

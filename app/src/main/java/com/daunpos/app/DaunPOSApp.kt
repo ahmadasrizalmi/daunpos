@@ -17,6 +17,7 @@ import com.daunpos.app.ui.screens.PaymentScreen
 import com.daunpos.app.ui.screens.ReceiptCustomizationScreen
 import com.daunpos.app.ui.screens.StoreSetupScreen
 import com.daunpos.app.ui.screens.SuccessScreen
+import com.daunpos.app.ui.screens.ServiceInvoiceScreen
 import com.daunpos.app.ui.screens.TransactionDetailScreen
 
 @Composable
@@ -99,8 +100,30 @@ fun DaunPOSApp(vm: DaunPOSViewModel) {
                 vm = vm,
                 onBack = { navController.popBackStack() },
                 onSuccess = { id ->
-                    navController.navigate(AppRoutes.success(id)) {
+                    val destination = if (storeProfile.businessCategory == BusinessCategory.SERVICE) {
+                        AppRoutes.serviceInvoice(id)
+                    } else {
+                        AppRoutes.success(id)
+                    }
+                    navController.navigate(destination) {
                         popUpTo("main") { inclusive = false }
+                    }
+                }
+            )
+        }
+
+        composable(
+            route = "service_invoice/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.StringType })
+        ) { entry ->
+            val id = entry.arguments?.getString("id") ?: return@composable
+            ServiceInvoiceScreen(
+                vm = vm,
+                invoiceId = id,
+                onBack = { navController.popBackStack() },
+                onNewInvoice = {
+                    navController.navigate("main") {
+                        popUpTo("main") { inclusive = true }
                     }
                 }
             )

@@ -660,8 +660,8 @@ private fun QrisSettingsCard(
 
     if (showQrisInfo) {
         InfoDialog(
-            title = "QRIS Dinamis",
-            message = "Simpan QRIS statis merchant yang valid. DaunPOS dapat membuat QR dengan nominal transaksi saat checkout. Periksa nama merchant dan hasil pemindaian sebelum digunakan.",
+            title = "QRIS Statis Merchant",
+            message = "DaunPOS menampilkan QRIS merchant asli tanpa mengubah payload. Setelah memindai, pelanggan memasukkan nominal tagihan secara manual. QRIS dinamis harus diterbitkan melalui integrasi resmi PJP/acquirer.",
             onDismiss = { showQrisInfo = false }
         )
     }
@@ -672,14 +672,15 @@ private fun QrisSettingsCard(
         if (uri != null) {
             val decoded = QrisConverter.decodeQrFromUri(context, uri)
             if (!decoded.isNullOrBlank()) {
-                val validation = QrisConverter.validateQris(decoded)
-                input = decoded.trim()
-                vm.updateStaticQris(decoded.trim())
+                val normalized = QrisConverter.normalizeRawQris(decoded)
+                val validation = QrisConverter.validateQris(normalized)
+                input = normalized
                 if (validation.isValid) {
-                    saveMessage = "✅ QRIS Valid & Tersimpan! (${validation.merchantName} - ${validation.city})"
+                    vm.updateStaticQris(normalized)
+                    saveMessage = "✅ QRIS valid & tersimpan: " + validation.merchantName + " - " + validation.city
                 } else {
                     val err = validation.errors.firstOrNull() ?: "Format QRIS perlu diverifikasi"
-                    saveMessage = "⚠️ QRIS Tersimpan: $err"
+                    saveMessage = "⚠️ QRIS terbaca tetapi tidak disimpan: " + err
                 }
             } else {
                 saveMessage = "⚠️ QR Code tidak terdeteksi pada gambar. Pastikan foto jelas dan berlogo QRIS."
@@ -691,14 +692,11 @@ private fun QrisSettingsCard(
         if (input.isNotBlank()) QrisConverter.parseMerchantInfo(input.trim()) else null
     }
 
-    val dynamicPreview = remember(input, merchantInfo) {
-        if (merchantInfo != null && merchantInfo.isValidCrc) {
-            try {
-                val dyn = QrisConverter.convertStaticToDynamic(input.trim(), 10000)
-                QrisConverter.generateQrBitmap(dyn, 320)
-            } catch (_: Exception) {
-                null
-            }
+    val staticPreview = remember(input, merchantInfo) {
+        if (merchantInfo?.isValidCrc == true) {
+            runCatching {
+                QrisConverter.generateQrBitmap(QrisConverter.normalizeRawQris(input), 320)
+            }.getOrNull()
         } else null
     }
 
@@ -733,13 +731,13 @@ private fun QrisSettingsCard(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "QRIS Dinamis Otomatis",
+                        "QRIS Statis Merchant",
                         style = MaterialTheme.typography.titleMedium,
                         color = Ink,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        "QRIS pembayaran toko",
+                        "Pelanggan memasukkan nominal manual",
                         style = MaterialTheme.typography.labelSmall,
                         color = InkSoft
                     )
@@ -778,7 +776,7 @@ private fun QrisSettingsCard(
             }
 
             // Merchant status badge
-            if (merchantInfo != null && merchantInfo.isValidCrc) {
+            if (merchantInfo?.isValidCrc == true && !QrisConverter.isDemoSample(input)) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -817,7 +815,11 @@ private fun QrisSettingsCard(
                         Icon(Icons.Filled.Warning, contentDescription = null, tint = Danger, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            "Format QRIS atau Checksum CRC16 tidak valid. Pastikan string EMVCo lengkap.",
+                            if (QrisConverter.isDemoSample(input)) {
+                                "QRIS contoh hanya untuk pratinjau; tidak dapat menerima pembayaran."
+                            } else {
+                                "Format QRIS atau Checksum CRC16 tidak valid. Pastikan string EMVCo lengkap."
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = Danger,
                             fontWeight = FontWeight.Medium
@@ -841,7 +843,12 @@ private fun QrisSettingsCard(
             )
 
             saveMessage?.let { msg ->
-                Text(msg, style = MaterialTheme.typography.labelSmall, color = GreenDeep, fontWeight = FontWeight.Bold)
+                Text(
+                    msg,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (msg.startsWith("⚠")) Danger else GreenDeep,
+                    fontWeight = FontWeight.Bold
+                )
             }
 
             Row(
@@ -850,8 +857,22 @@ private fun QrisSettingsCard(
             ) {
                 Button(
                     onClick = {
-                        vm.updateStaticQris(input.trim())
-                        saveMessage = "Pengaturan QRIS Toko Berhasil Disimpan!"
+                        val normalized = QrisConverter.normalizeRawQris(input)
+                        if (normalized.isBlank()) {
+                            vm.updateStaticQris("")
+                            input = ""
+                            saveMessage = "QRIS toko dihapus."
+                        } else {
+                            val validation = QrisConverter.validateQris(normalized)
+                            if (validation.isValid) {
+                                vm.updateStaticQris(normalized)
+                                input = normalized
+                                saveMessage = "QRIS valid & tersimpan: " + validation.merchantName
+                            } else {
+                                saveMessage = "QRIS tidak disimpan: " +
+                                    (validation.errors.firstOrNull() ?: "struktur EMVCo/CRC16 tidak valid")
+                            }
+                        }
                     },
                     modifier = Modifier.weight(1f).height(44.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Color.White),
@@ -864,7 +885,7 @@ private fun QrisSettingsCard(
                     onClick = {
                         input = QrisConverter.DEFAULT_SAMPLE_STATIC_QRIS
                         vm.updateStaticQris(input)
-                        saveMessage = "Contoh QRIS standar diterapkan!"
+                        saveMessage = "QRIS contoh diterapkan untuk pratinjau saja; bukan untuk pembayaran."
                     },
                     modifier = Modifier.height(44.dp),
                     shape = RoundedCornerShape(12.dp),
@@ -874,8 +895,8 @@ private fun QrisSettingsCard(
                 }
             }
 
-            // Preview QR & Test Print
-            dynamicPreview?.let { bmp ->
+            // Preview QRIS statis asli & test print
+            staticPreview?.let { bmp ->
                 Spacer(Modifier.height(4.dp))
                 Box(
                     modifier = Modifier
@@ -891,7 +912,7 @@ private fun QrisSettingsCard(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            "Simulasi QRIS Dinamis (Rp 10.000)",
+                            "Pratinjau QRIS Statis Merchant",
                             style = MaterialTheme.typography.labelMedium,
                             color = Ink,
                             fontWeight = FontWeight.Bold
@@ -905,7 +926,7 @@ private fun QrisSettingsCard(
                                 .background(Color.White)
                                 .padding(6.dp)
                         )
-                        if (bluetooth.connected) {
+                        if (bluetooth.connected && !QrisConverter.isDemoSample(input)) {
                             OutlinedButton(
                                 onClick = { vm.printQrisBill(10000) },
                                 shape = RoundedCornerShape(10.dp),
@@ -914,8 +935,14 @@ private fun QrisSettingsCard(
                             ) {
                                 Icon(Icons.Filled.Print, contentDescription = null, tint = GreenDeep, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Tes Cetak Slip QRIS Rp 10.000", fontSize = 12.sp, color = GreenDeep, fontWeight = FontWeight.SemiBold)
+                                Text("Tes Cetak QRIS Statis", fontSize = 12.sp, color = GreenDeep, fontWeight = FontWeight.SemiBold)
                             }
+                        } else if (QrisConverter.isDemoSample(input)) {
+                            Text(
+                                "QRIS demo tidak dicetak untuk transaksi nyata.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkSoft
+                            )
                         }
                     }
                 }
@@ -1303,7 +1330,7 @@ private fun BankNotificationListenerCard(
 
             // Recent detected notifications
             Text(
-                text = "Riwayat Notifikasi Terbaru (Live Listener):",
+                text = "Notifikasi terbaru",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Ink
@@ -1320,7 +1347,7 @@ private fun BankNotificationListenerCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        "Belum ada notifikasi pembayaran yang tertangkap.",
+                        "Belum ada notifikasi.",
                         fontSize = 11.sp,
                         color = InkSoft
                     )

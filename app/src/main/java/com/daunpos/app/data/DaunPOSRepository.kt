@@ -4,9 +4,11 @@ import androidx.room.withTransaction
 import com.daunpos.app.data.local.DaunPOSDatabase
 import com.daunpos.app.data.local.StoreStaffEntity
 import com.daunpos.app.data.local.UserEntity
+import com.daunpos.app.data.qris.QrisConverter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
+import java.util.UUID
 
 class DaunPOSRepository(
     private val db: DaunPOSDatabase,
@@ -17,6 +19,9 @@ class DaunPOSRepository(
 
     val transactions: Flow<List<Transaction>> =
         db.transactionDao().observeAll().map { list -> list.map { it.toDomain() } }
+
+    val serviceInvoices: Flow<List<ServiceInvoice>> =
+        db.serviceOrderDao().observeAllWithPayments().map { list -> list.map { it.toDomain() } }
 
     val shifts: Flow<List<ShiftRecord>> =
         db.shiftDao().observeAll().map { list -> list.map { it.toDomain() } }
@@ -180,6 +185,13 @@ class DaunPOSRepository(
         require(tx.total.toLong() == tx.subtotal.toLong() - tx.discount.toLong() + tx.tax.toLong()) {
             "Total transaksi tidak konsisten."
         }
+        if (tx.paymentMethod == PaymentMethod.QRIS) {
+            require(
+                staticQris.value.isNotBlank() &&
+                    !QrisConverter.isDemoSample(staticQris.value) &&
+                    QrisConverter.validateQris(staticQris.value).isValid
+            ) { "Atur QRIS merchant asli yang valid sebelum menerima pembayaran QRIS." }
+        }
 
         db.withTransaction {
             check(db.transactionDao().getById(tx.id) == null) { "Nomor transaksi sudah digunakan." }
@@ -222,6 +234,143 @@ class DaunPOSRepository(
 
     suspend fun getTransaction(id: String): Transaction? =
         db.transactionDao().getById(id)?.toDomain()
+
+    suspend fun getServiceInvoice(id: String): ServiceInvoice? =
+        db.serviceOrderDao().getWithPayments(id)?.toDomain()
+
+    suspend fun createServiceInvoice(
+        invoice: ServiceInvoice,
+        initialPaymentAmount: Int,
+        paymentMethod: PaymentMethod?,
+        cashReceived: Int?,
+        verifiedNonCash: Boolean
+    ) {
+        require(invoice.customerName.isNotBlank()) { "Nama pelanggan wajib diisi." }
+        require(invoice.items.isNotEmpty()) { "Invoice harus memiliki minimal satu layanan." }
+        require(invoice.total > 0) { "Total invoice harus lebih besar dari nol." }
+        require(invoice.subtotal.toLong() == invoice.items.sumOf { it.price.toLong() * it.quantity.toLong() }) {
+            "Subtotal invoice tidak sesuai dengan rincian layanan."
+        }
+        require(invoice.discount in 0..invoice.subtotal) { "Diskon invoice tidak valid." }
+        require(invoice.total.toLong() == invoice.subtotal.toLong() - invoice.discount.toLong() + invoice.tax.toLong()) {
+            "Total invoice tidak konsisten."
+        }
+        require(storeProfile.value.businessCategory == BusinessCategory.SERVICE) {
+            "Invoice khusus untuk kategori Jasa & Layanan."
+        }
+        ServiceInvoicePolicy.normalizeInitialPayment(initialPaymentAmount, invoice.total)
+        if (initialPaymentAmount > 0) {
+            require(paymentMethod != null) { "Pilih metode pembayaran DP." }
+            if (paymentMethod == PaymentMethod.TRANSFER) {
+                require(bankAccountSettings.value.isConfigured) { "Atur rekening bank di Pengaturan sebelum menerima transfer." }
+            }
+            if (paymentMethod == PaymentMethod.QRIS) {
+                require(
+                    staticQris.value.isNotBlank() &&
+                        !QrisConverter.isDemoSample(staticQris.value) &&
+                        QrisConverter.validateQris(staticQris.value).isValid
+                ) { "Atur QRIS merchant asli yang valid sebelum menerima pembayaran QRIS." }
+            }
+            if (paymentMethod == PaymentMethod.CASH) {
+                require(cashReceived != null && cashReceived >= initialPaymentAmount) {
+                    "Uang diterima belum mencukupi nominal DP."
+                }
+            } else {
+                require(verifiedNonCash) { "Pembayaran non-tunai harus diverifikasi terlebih dahulu." }
+            }
+        }
+
+        db.withTransaction {
+            check(db.serviceOrderDao().getById(invoice.id) == null) { "Nomor invoice sudah digunakan." }
+            invoice.items.groupBy { it.productId }.forEach { (productId, items) ->
+                val product = db.productDao().getById(productId)
+                    ?: error("Layanan $productId tidak ditemukan. Muat ulang keranjang.")
+                check(product.available) { "Layanan ${product.name} sedang dinonaktifkan." }
+                check(product.price == items.first().price) {
+                    "Harga ${product.name} berubah. Muat ulang keranjang sebelum menerbitkan invoice."
+                }
+            }
+            db.serviceOrderDao().insert(invoice.toEntity())
+            if (initialPaymentAmount > 0) {
+                val method = requireNotNull(paymentMethod)
+                db.servicePaymentDao().insert(
+                    ServicePayment(
+                        id = "SP-${UUID.randomUUID()}",
+                        invoiceId = invoice.id,
+                        paidAt = System.currentTimeMillis(),
+                        amount = initialPaymentAmount,
+                        method = method,
+                        kind = ServiceInvoicePolicy.paymentKind(0, initialPaymentAmount, invoice.total),
+                        cashReceived = if (method == PaymentMethod.CASH) cashReceived else null,
+                        change = if (method == PaymentMethod.CASH && cashReceived != null) cashReceived - initialPaymentAmount else null,
+                        note = "Pembayaran awal"
+                    ).toEntity()
+                )
+            }
+        }
+    }
+
+    suspend fun addServicePayment(
+        invoiceId: String,
+        amount: Int,
+        method: PaymentMethod,
+        cashReceived: Int?,
+        verifiedNonCash: Boolean,
+        note: String = ""
+    ) {
+        require(amount > 0) { "Nominal pembayaran harus lebih besar dari nol." }
+        if (method == PaymentMethod.CASH) {
+            require(cashReceived != null && cashReceived >= amount) { "Uang diterima belum mencukupi." }
+        } else {
+            require(verifiedNonCash) { "Pembayaran non-tunai harus diverifikasi terlebih dahulu." }
+        }
+        if (method == PaymentMethod.TRANSFER) {
+            require(bankAccountSettings.value.isConfigured) { "Atur rekening bank di Pengaturan sebelum menerima transfer." }
+        }
+        if (method == PaymentMethod.QRIS) {
+            require(
+                    staticQris.value.isNotBlank() &&
+                        !QrisConverter.isDemoSample(staticQris.value) &&
+                        QrisConverter.validateQris(staticQris.value).isValid
+                ) { "Atur QRIS merchant asli yang valid sebelum menerima pembayaran QRIS." }
+        }
+
+        db.withTransaction {
+            val order = db.serviceOrderDao().getById(invoiceId)
+                ?: error("Invoice tidak ditemukan.")
+            check(order.workStatus != ServiceWorkStatus.CANCELLED.name) {
+                "Invoice yang dibatalkan tidak dapat menerima pembayaran."
+            }
+            val paidBefore = db.servicePaymentDao().sumByInvoice(invoiceId)
+                .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val kind = ServiceInvoicePolicy.paymentKind(paidBefore, amount, order.total)
+            db.servicePaymentDao().insert(
+                ServicePayment(
+                    id = "SP-${UUID.randomUUID()}",
+                    invoiceId = invoiceId,
+                    paidAt = System.currentTimeMillis(),
+                    amount = amount,
+                    method = method,
+                    kind = kind,
+                    cashReceived = if (method == PaymentMethod.CASH) cashReceived else null,
+                    change = if (method == PaymentMethod.CASH && cashReceived != null) cashReceived - amount else null,
+                    note = note.trim()
+                ).toEntity()
+            )
+        }
+    }
+
+    suspend fun updateServiceWorkStatus(invoiceId: String, newStatus: ServiceWorkStatus) {
+        db.withTransaction {
+            val order = db.serviceOrderDao().getById(invoiceId) ?: error("Invoice tidak ditemukan.")
+            val current = runCatching { ServiceWorkStatus.valueOf(order.workStatus) }
+                .getOrDefault(ServiceWorkStatus.WAITING)
+            require(ServiceInvoicePolicy.canMoveStatus(current, newStatus)) {
+                "Status pekerjaan tidak dapat diubah dari ${current.label} ke ${newStatus.label}."
+            }
+            db.serviceOrderDao().updateWorkStatus(invoiceId, newStatus.name)
+        }
+    }
 
     suspend fun cancelTransaction(id: String, restoreStock: Boolean = true) {
         db.withTransaction {

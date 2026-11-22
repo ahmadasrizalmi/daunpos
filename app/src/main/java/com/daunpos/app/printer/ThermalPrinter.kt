@@ -105,7 +105,7 @@ object ThermalPrinter {
         invoiceId: String,
         tableNumber: String,
         amount: Int,
-        dynamicQrisPayload: String,
+        qrisPayload: String,
         settings: ReceiptSettings
     ): ByteArray {
         val chars = if (settings.paperWidth == 80) CHARS_80 else CHARS_58
@@ -122,7 +122,7 @@ object ThermalPrinter {
         w(bold(true))
         center("TAGIHAN PEMBAYARAN")
         w(doubleHeightWidth(true))
-        center("QRIS DINAMIS")
+        center("QRIS STATIS")
         w(doubleHeightWidth(false))
         w(bold(false))
         center("-".repeat(chars))
@@ -143,7 +143,7 @@ object ThermalPrinter {
         // Cetak QR Bitmap (ukuran 240px lebar untuk 58mm, 320px untuk 80mm)
         runCatching {
             val qrSize = if (settings.paperWidth == 80) 320 else 240
-            val bitmap = QrisConverter.generateQrBitmap(dynamicQrisPayload, qrSize)
+            val bitmap = QrisConverter.generateQrBitmap(qrisPayload, qrSize)
             w(alignCenter())
             w(rasterBitImage(bitmap))
             w(feed(1))
@@ -151,7 +151,8 @@ object ThermalPrinter {
 
         center("Scan via BCA, Mandiri, GoPay,")
         center("OVO, DANA, ShopeePay, dsb.")
-        center("Nominal otomatis terkunci.")
+        center("Masukkan nominal tagihan")
+        center("secara manual saat membayar.")
         center("-".repeat(chars))
         w(feed(4))
         w(cut())

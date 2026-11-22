@@ -88,6 +88,7 @@ fun TransactionDetailScreen(
     val transactions by vm.transactions.collectAsState()
     val lastTx by vm.lastTransaction.collectAsState()
     val settings by vm.receiptSettings.collectAsState()
+    val storeProfile by vm.storeProfile.collectAsState()
     val whatsappAvailable = remember(context) { ReceiptSharing.isWhatsAppAvailable(context) }
     var databaseTx by remember(transactionId) { mutableStateOf<Transaction?>(null) }
     var loadingTransaction by remember(transactionId) { mutableStateOf(true) }
@@ -135,7 +136,9 @@ fun TransactionDetailScreen(
     var pinError by remember { mutableStateOf<String?>(null) }
 
     fun shareWhatsApp() {
-        runCatching { ReceiptSharing.share(context, buildReceiptText(tx, settings)) }
+        runCatching {
+            ReceiptSharing.shareWithImage(context, tx, storeProfile, buildReceiptText(tx, settings))
+        }
     }
 
     Column(

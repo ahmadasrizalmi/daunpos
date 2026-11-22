@@ -41,8 +41,8 @@ enum class BusinessCategory(
         id = "SERVICE",
         title = "Jasa & Layanan",
         subtitle = "Salon, barbershop, laundry, servis, studio foto",
-        description = "Kelola daftar layanan, harga, estimasi durasi, catatan permintaan pelanggan, pembayaran, dan laporan.",
-        features = listOf("Daftar Layanan", "Estimasi Durasi", "Catatan Pesanan"),
+        description = "Kelola daftar layanan, terbitkan invoice pelanggan, atur DP dan pelunasan, pantau status pengerjaan, serta simpan catatan permintaan.",
+        features = listOf("Invoice & DP", "Status Pengerjaan", "Pelunasan"),
         defaultTax = 0,
         itemLabel = "Layanan",
         defaultProductCategories = listOf(
@@ -128,7 +128,9 @@ data class OrderItem(
     val costPrice: Int? = null,
     val unitLabel: String = "unit",
     val description: String = "",
-    val durationMinutes: Int = 0
+    val durationMinutes: Int = 0,
+    // Snapshot kategori produk saat checkout; kategori baru/edited tidak menggeser laporan historis.
+    val category: String = "Lainnya"
 ) {
     val total: Int get() = price * quantity
 }
