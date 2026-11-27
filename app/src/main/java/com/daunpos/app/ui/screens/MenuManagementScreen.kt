@@ -109,10 +109,10 @@ fun MenuManagementScreen(
     val categoryOptions = remember(products) {
         listOf("Semua") + products.map { it.category }.filter { it.isNotBlank() }.distinct()
     }
-    var query by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("Semua") }
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var category by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Semua") }
     var editing by remember { mutableStateOf<Product?>(null) }
-    var showDialog by remember { mutableStateOf(false) }
+    var showDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     // Owner protection for delete
     var deleteCandidate by remember { mutableStateOf<String?>(null) }

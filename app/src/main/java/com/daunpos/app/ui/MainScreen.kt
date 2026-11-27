@@ -103,7 +103,7 @@ fun MainScreen(
     val config = LocalConfiguration.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val isTablet = config.isTablet
-    var selectedKey by remember { mutableStateOf("cashier") }
+    var selectedKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("cashier") }
     var lastBackPressedAt by remember { mutableStateOf(0L) }
 
     BackHandler {

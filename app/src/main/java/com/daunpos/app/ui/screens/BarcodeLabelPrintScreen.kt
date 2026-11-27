@@ -113,8 +113,8 @@ fun BarcodeLabelPrintScreen(
     val receiptSettings by vm.receiptSettings.collectAsState()
     val showBranding = true
 
-    var step by remember { mutableStateOf(1) }
-    var outputMode by remember { mutableStateOf("Kertas A4 (PDF)") }
+    var step by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(1) }
+    var outputMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Kertas A4 (PDF)") }
     val copyMap = remember { mutableStateMapOf<String, Int>() }
     var options by remember { mutableStateOf(BarcodeLabelOptions()) }
     var isExporting by remember { mutableStateOf(false) }
