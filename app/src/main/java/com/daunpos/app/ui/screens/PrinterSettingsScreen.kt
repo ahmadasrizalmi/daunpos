@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Print
@@ -49,8 +50,11 @@ import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.WorkspacePremium
 import com.daunpos.app.ui.components.DaunPOSButton as Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -95,6 +99,7 @@ import com.daunpos.app.ui.theme.GreenSoft
 import com.daunpos.app.ui.theme.Ink
 import com.daunpos.app.ui.theme.InkSoft
 import com.daunpos.app.ui.theme.Line
+import com.daunpos.app.ui.theme.Mint
 import com.daunpos.app.ui.theme.isTablet
 
 private val connectionTypes = listOf("Bluetooth", "USB", "LAN / Wi-Fi")
@@ -104,7 +109,14 @@ private val connectionTypes = listOf("Bluetooth", "USB", "LAN / Wi-Fi")
 fun PrinterSettingsScreen(
     vm: DaunPOSViewModel,
     onOpenReceiptCustomization: () -> Unit,
-    onEditStoreProfile: () -> Unit = {}
+    onEditStoreProfile: () -> Unit = {},
+    onOpenPricing: () -> Unit = {},
+    onOpenWhatsappTemplate: () -> Unit = {},
+    onOpenTablesTiers: () -> Unit = {},
+    onOpenPromos: () -> Unit = {},
+    onOpenNotifAudio: () -> Unit = {},
+    onOpenOwnerSecurity: () -> Unit = {},
+    onOpenAuditLog: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val config = LocalConfiguration.current
@@ -112,9 +124,45 @@ fun PrinterSettingsScreen(
 
     val bluetooth by vm.bluetoothState.collectAsState()
     val receipt by vm.receiptSettings.collectAsState()
+    val storeProfile by vm.storeProfile.collectAsState()
+    val fnbTrackStock by vm.fnbTrackStock.collectAsState()
+    val fnbBarcodeEnabled by vm.fnbBarcodeEnabled.collectAsState()
+    val barcodeFormat by vm.barcodeFormat.collectAsState()
+    val onlineBarcodeLookup by vm.onlineBarcodeLookupEnabled.collectAsState()
+    val offlineCatalogStatus by vm.offlineCatalogStatus.collectAsState()
+    val fnbTables by vm.fnbTables.collectAsState()
+    val retailTiers by vm.retailCustomerTiers.collectAsState()
+    val promoRules by vm.promoRules.collectAsState()
+    val audioEnabled by vm.audioNotifEnabled.collectAsState()
+    val universalNotif by vm.universalNotifMode.collectAsState()
+    val ownerLock by vm.ownerLockConfig.collectAsState()
+
+    var pendingGuardedAction by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+
+    fun runGuarded(area: com.daunpos.app.data.security.ProtectedArea, label: String, action: () -> Unit) {
+        if (ownerLock.isAreaProtected(area)) {
+            pendingGuardedAction = label to action
+        } else {
+            action()
+        }
+    }
+
+    pendingGuardedAction?.let { (label, action) ->
+        OwnerPinGateDialog(
+            areaLabel = label,
+            vm = vm,
+            onDismiss = { pendingGuardedAction = null },
+            onUnlocked = {
+                pendingGuardedAction = null
+                action()
+            }
+        )
+    }
 
     var selectedType by remember { mutableStateOf("Bluetooth") }
     var pendingScan by remember { mutableStateOf(false) }
+    // Phone Hub sub-page: null = Grouped Menu Hub, "printer" = Printer & Kertas, "payment" = QRIS & Bank
+    var activeSubSection by remember { mutableStateOf<String?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -179,6 +227,8 @@ fun PrinterSettingsScreen(
             ) {
                 Text("Printer & Struk", style = MaterialTheme.typography.headlineSmall, color = Ink, fontWeight = FontWeight.Bold)
 
+                SubscriptionPlanCard(onOpenPricing = onOpenPricing)
+
                 // Status card
                 PrinterStatusCard(bluetooth = bluetooth, onDisconnect = { vm.disconnectPrinter() })
 
@@ -235,7 +285,7 @@ fun PrinterSettingsScreen(
                     Icon(Icons.Filled.Print, contentDescription = null, tint = if (bluetooth.connected) GreenDeep else InkSoft, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        if (bluetooth.printing) "Mencetak..." else "Tes Cetak Struk (Test Print)",
+                        if (bluetooth.printing) "Mencetak..." else "Uji Cetak Struk",
                         color = if (bluetooth.connected) GreenDeep else InkSoft,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -243,86 +293,440 @@ fun PrinterSettingsScreen(
             }
         }
     } else {
-        // Phone Layout
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Bg),
-            contentPadding = PaddingValues(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            item {
-                Text("Printer & Pengaturan", style = MaterialTheme.typography.headlineSmall, color = Ink, fontWeight = FontWeight.Bold)
-            }
-
-            item {
-                StoreProfileSummaryCard(vm = vm, onEditProfile = onEditStoreProfile)
-            }
-
-            item {
-                QrisSettingsCard(vm = vm)
-            }
-
-            item {
-                BankAccountSettingsCard(vm = vm)
-            }
-
-            item {
-                BankNotificationListenerCard(context = context)
-            }
-
-            item {
-                PrinterStatusCard(bluetooth = bluetooth, onDisconnect = { vm.disconnectPrinter() })
-            }
-
-            item {
-                ConnectionTypeTabs(selectedType = selectedType, onSelect = { selectedType = it })
-            }
-
-            item {
-                ScannerCard(
-                    bluetooth = bluetooth,
-                    devices = devices,
-                    selectedType = selectedType,
-                    onScanClick = { onScanClick() },
-                    onConnect = { vm.connectPrinter(it) },
-                    onOpenSettings = { context.startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) }
-                )
-            }
-
-            item {
-                PaperAndPreferencesCard(
-                    receipt = receipt,
-                    onUpdateReceipt = { vm.updateReceiptSettings(it) }
-                )
-            }
-
-            item {
-                OutlinedButton(
-                    onClick = onOpenReceiptCustomization,
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Green)
-                ) {
-                    Text("Kustomisasi Tampilan Struk", color = GreenDeep, fontWeight = FontWeight.SemiBold)
+        // Phone Layout: Opsi A · Grouped Menu Hub (anti-scroll panjang) + Focused Sub-Pages
+        if (activeSubSection == "printer") {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().background(Bg),
+                contentPadding = PaddingValues(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { activeSubSection = null }) {
+                        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = GreenDeep, modifier = Modifier.rotate(180f))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Kembali ke Pengaturan", color = GreenDeep, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text("Printer Thermal & Kertas", style = MaterialTheme.typography.headlineSmall, color = Ink, fontWeight = FontWeight.Bold)
+                }
+                item { PrinterStatusCard(bluetooth = bluetooth, onDisconnect = { vm.disconnectPrinter() }) }
+                item { ConnectionTypeTabs(selectedType = selectedType, onSelect = { selectedType = it }) }
+                item {
+                    ScannerCard(
+                        bluetooth = bluetooth,
+                        devices = devices,
+                        selectedType = selectedType,
+                        onScanClick = { onScanClick() },
+                        onConnect = { vm.connectPrinter(it) },
+                        onOpenSettings = { context.startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) }
+                    )
+                }
+                item { PaperAndPreferencesCard(receipt = receipt, onUpdateReceipt = { vm.updateReceiptSettings(it) }) }
+                item {
+                    OutlinedButton(
+                        onClick = { vm.testPrint() },
+                        enabled = bluetooth.connected,
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (bluetooth.connected) Green else Line)
+                    ) {
+                        Icon(Icons.Filled.Print, contentDescription = null, tint = if (bluetooth.connected) GreenDeep else InkSoft, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (bluetooth.printing) "Mencetak..." else "Uji Cetak Struk",
+                            color = if (bluetooth.connected) GreenDeep else InkSoft,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
+        } else if (activeSubSection == "payment") {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().background(Bg),
+                contentPadding = PaddingValues(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { activeSubSection = null }) {
+                        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = GreenDeep, modifier = Modifier.rotate(180f))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Kembali ke Pengaturan", color = GreenDeep, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text("QRIS & Rekening Bank", style = MaterialTheme.typography.headlineSmall, color = Ink, fontWeight = FontWeight.Bold)
+                }
+                item { QrisSettingsCard(vm = vm) }
+                item { BankAccountSettingsCard(vm = vm) }
+            }
+        } else {
+            val isFnb = storeProfile.businessCategory == com.daunpos.app.data.BusinessCategory.FNB
+            val isRetail = storeProfile.businessCategory == com.daunpos.app.data.BusinessCategory.RETAIL
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().background(Bg),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("Pengaturan", style = MaterialTheme.typography.headlineSmall, color = Ink, fontWeight = FontWeight.ExtraBold)
+                            Text("Kelola toko, pembayaran & perangkat", style = MaterialTheme.typography.bodySmall, color = InkSoft)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(GreenSoft)
+                                .border(1.dp, Mint, RoundedCornerShape(50))
+                                .clickable(onClick = onOpenPricing)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text("Paket Pro", color = GreenDeep, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
 
-            item {
-                OutlinedButton(
-                    onClick = { vm.testPrint() },
-                    enabled = bluetooth.connected,
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, if (bluetooth.connected) Green else Line)
-                ) {
-                    Icon(Icons.Filled.Print, contentDescription = null, tint = if (bluetooth.connected) GreenDeep else InkSoft, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        if (bluetooth.printing) "Mencetak..." else "Tes Cetak Struk (Test Print)",
-                        color = if (bluetooth.connected) GreenDeep else InkSoft,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                // Store Profile + User Logo Card
+                item {
+                    com.daunpos.app.ui.components.LuxuryCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = Color(0xFFF6FBF2),
+                        borderColor = Mint,
+                        contentPadding = PaddingValues(14.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(com.daunpos.app.ui.theme.DaunBrandGradientBrush),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                val logo = storeProfile.logoUri
+                                if (!logo.isNullOrBlank() && java.io.File(logo).exists()) {
+                                    coil.compose.AsyncImage(
+                                        model = java.io.File(logo),
+                                        contentDescription = "Logo Usaha",
+                                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)),
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                    )
+                                } else {
+                                    Icon(Icons.Filled.Storefront, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                                }
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(storeProfile.storeName.ifBlank { "Toko Anda" }, style = MaterialTheme.typography.titleMedium, color = Ink, fontWeight = FontWeight.ExtraBold)
+                                Text(
+                                    "${storeProfile.businessCategory.title}" + if (!storeProfile.logoUri.isNullOrBlank()) " · Logo Aktif" else "",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InkSoft
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color.White)
+                                    .border(1.dp, Mint, RoundedCornerShape(10.dp))
+                                    .clickable(onClick = onEditStoreProfile)
+                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                            ) {
+                                Text("Ubah Profil", color = GreenDeep, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
+                // Group 1: Toko & Operasional
+                item {
+                    com.daunpos.app.ui.components.LuxuryCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
+                        Text("TOKO & OPERASIONAL", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = InkSoft)
+                        Spacer(Modifier.height(6.dp))
+                        if (isFnb || isRetail) {
+                            SettingsHubRow(
+                                icon = Icons.Filled.Storefront,
+                                title = if (isRetail) "Tipe Pelanggan" else "Meja & Area Pesanan",
+                                subtitle = if (isRetail) "${retailTiers.size} tipe pelanggan aktif" else "${fnbTables.size} meja / area pesanan",
+                                onClick = onOpenTablesTiers
+                            )
+                            SettingsHubRow(
+                                icon = Icons.Filled.WorkspacePremium,
+                                title = "Promo & Diskon",
+                                subtitle = "${promoRules.count { it.isActive }} promo aktif (Bundle, Beli X Gratis Y, Member)",
+                                onClick = onOpenPromos
+                            )
+                        }
+                        if (isFnb) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                com.daunpos.app.ui.components.IconSquircle(icon = Icons.Filled.Storefront, size = 34.dp, iconSize = 17.dp, cornerRadius = 10.dp)
+                                Spacer(Modifier.width(11.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Lacak Stok Menu (F&B)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Ink)
+                                    Text("Opsional · Matikan jika tanpa batas stok", style = MaterialTheme.typography.labelSmall, color = InkSoft)
+                                }
+                                Switch(
+                                    checked = fnbTrackStock,
+                                    onCheckedChange = { vm.setFnbTrackStock(it) },
+                                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Green)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                com.daunpos.app.ui.components.IconSquircle(icon = Icons.Filled.QrCode, size = 34.dp, iconSize = 17.dp, cornerRadius = 10.dp)
+                                Spacer(Modifier.width(11.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Mode Barcode / SKU (F&B)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Ink)
+                                    Text("Opsional · Ideal untuk bakery & produk kemasan", style = MaterialTheme.typography.labelSmall, color = InkSoft)
+                                }
+                                Switch(
+                                    checked = fnbBarcodeEnabled,
+                                    onCheckedChange = { vm.setFnbBarcodeEnabled(it) },
+                                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Green)
+                                )
+                            }
+                        }
+                        if (isRetail || (isFnb && fnbBarcodeEnabled)) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "Format Barcode Buatan Sendiri",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Ink
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            com.daunpos.app.ui.components.SegmentedGradientBar(
+                                options = com.daunpos.app.data.barcode.BarcodeFormatOption.entries.map { it.label },
+                                selected = barcodeFormat.label,
+                                onSelect = { chosen ->
+                                    com.daunpos.app.data.barcode.BarcodeFormatOption.entries
+                                        .firstOrNull { it.label == chosen }
+                                        ?.let { vm.setBarcodeFormat(it) }
+                                }
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                com.daunpos.app.ui.components.IconSquircle(icon = Icons.Filled.QrCode, size = 34.dp, iconSize = 17.dp, cornerRadius = 10.dp)
+                                Spacer(Modifier.width(11.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Auto-Fill Barcode Online", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Ink)
+                                    Text("Cari detail produk otomatis via Open Food Facts & simpan ke cache", style = MaterialTheme.typography.labelSmall, color = InkSoft)
+                                }
+                                Switch(
+                                    checked = onlineBarcodeLookup,
+                                    onCheckedChange = { vm.setOnlineBarcodeLookupEnabled(it) },
+                                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Green)
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(GreenSoft)
+                                    .border(1.dp, Mint, RoundedCornerShape(14.dp))
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Katalog Barcode Indonesia (Offline)",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = GreenDeep
+                                    )
+                                }
+                                when (val st = offlineCatalogStatus) {
+                                    is com.daunpos.app.data.barcode.OfflineCatalogStatus.NotInstalled -> {
+                                        Text(
+                                            "Belum diunduh. Unduh 1 kali (~5 MB) agar scan produk 899 terisi otomatis tanpa internet.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = InkSoft
+                                        )
+                                        Button(
+                                            onClick = { vm.downloadOfflineBarcodeCatalog() },
+                                            modifier = Modifier.fillMaxWidth().height(42.dp)
+                                        ) {
+                                            Text("Unduh Katalog Offline", fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                    is com.daunpos.app.data.barcode.OfflineCatalogStatus.Downloading -> {
+                                        Text(
+                                            "Mengunduh katalog offline... ${st.progressPercent}%",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = GreenDeep
+                                        )
+                                        androidx.compose.material3.LinearProgressIndicator(
+                                            progress = { (st.progressPercent / 100f).coerceIn(0f, 1f) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            color = GreenDeep,
+                                            trackColor = Color.White
+                                        )
+                                    }
+                                    is com.daunpos.app.data.barcode.OfflineCatalogStatus.Ready -> {
+                                        val sizeMb = String.format(java.util.Locale("id", "ID"), "%.1f MB", st.sizeBytes / (1024.0 * 1024.0))
+                                        Text(
+                                            "Tersedia · ${com.daunpos.app.data.formatNumber(st.productCount)} produk ($sizeMb)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = GreenDeep
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(
+                                                onClick = { vm.downloadOfflineBarcodeCatalog() },
+                                                modifier = Modifier.weight(1f).height(40.dp)
+                                            ) {
+                                                Text("Perbarui", fontWeight = FontWeight.Bold)
+                                            }
+                                            OutlinedButton(
+                                                onClick = { vm.deleteOfflineBarcodeCatalog() },
+                                                modifier = Modifier.height(40.dp)
+                                            ) {
+                                                Text("Hapus", color = Danger)
+                                            }
+                                        }
+                                    }
+                                    is com.daunpos.app.data.barcode.OfflineCatalogStatus.Error -> {
+                                        Text(
+                                            st.message,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Danger
+                                        )
+                                        Button(
+                                            onClick = { vm.downloadOfflineBarcodeCatalog() },
+                                            modifier = Modifier.fillMaxWidth().height(42.dp)
+                                        ) {
+                                            Text("Coba Unduh Lagi", fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Group 2: Pembayaran & Notifikasi
+                item {
+                    com.daunpos.app.ui.components.LuxuryCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
+                        Text("PEMBAYARAN & NOTIFIKASI", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = InkSoft)
+                        Spacer(Modifier.height(6.dp))
+                        SettingsHubRow(
+                            icon = Icons.Filled.QrCode,
+                            title = "QRIS & Rekening Bank",
+                            subtitle = if (storeProfile.staticQris.isNotBlank()) "QRIS aktif · Rekening transfer" else "Atur QRIS merchant & rekening",
+                            onClick = {
+                                runGuarded(com.daunpos.app.data.security.ProtectedArea.PAYMENT_FINANCE, "QRIS & Rekening Bank") {
+                                    activeSubSection = "payment"
+                                }
+                            }
+                        )
+                        SettingsHubRow(
+                            icon = Icons.Filled.NotificationsActive,
+                            title = "Notifikasi Pembayaran & Suara",
+                            subtitle = (if (universalNotif) "Semua Bank & E-Wallet" else "Bank Terdaftar") +
+                                " · Suara " + (if (audioEnabled) "Aktif" else "Nonaktif"),
+                            onClick = {
+                                runGuarded(com.daunpos.app.data.security.ProtectedArea.RECEIPT_AND_NOTIF, "Notifikasi Pembayaran") {
+                                    onOpenNotifAudio()
+                                }
+                            }
+                        )
+                    }
+                }
+
+                // Group 3: Printer, Struk & WhatsApp
+                item {
+                    com.daunpos.app.ui.components.LuxuryCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
+                        Text("PRINTER, STRUK & WHATSAPP", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = InkSoft)
+                        Spacer(Modifier.height(6.dp))
+                        SettingsHubRow(
+                            icon = Icons.Filled.Print,
+                            title = "Printer Thermal Bluetooth",
+                            subtitle = if (bluetooth.connected) "${bluetooth.deviceName} · ${receipt.paperWidth}mm Terhubung" else "Belum terhubung · ${receipt.paperWidth}mm",
+                            onClick = { activeSubSection = "printer" }
+                        )
+                        SettingsHubRow(
+                            icon = Icons.Filled.AccountBalance,
+                            title = "Kustomisasi Tampilan Struk",
+                            subtitle = "Header toko, footer & tarif pajak (${receipt.taxPercentage}%)",
+                            onClick = onOpenReceiptCustomization
+                        )
+                        SettingsHubRow(
+                            icon = Icons.Filled.NotificationsActive,
+                            title = "Template Pesan WhatsApp",
+                            subtitle = "Atur pesan pendamping struk & invoice PDF",
+                            onClick = {
+                                runGuarded(com.daunpos.app.data.security.ProtectedArea.RECEIPT_AND_NOTIF, "Template WhatsApp") {
+                                    onOpenWhatsappTemplate()
+                                }
+                            }
+                        )
+                    }
+                }
+
+                // Group 4: Keamanan & Log Anti-Kecurangan
+                item {
+                    com.daunpos.app.ui.components.LuxuryCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
+                        Text("KEAMANAN & LOG ANTI-KECURANGAN", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = InkSoft)
+                        Spacer(Modifier.height(6.dp))
+                        SettingsHubRow(
+                            icon = Icons.Filled.WorkspacePremium,
+                            title = "Keamanan & Kunci Pemilik",
+                            subtitle = if (ownerLock.enabled && ownerLock.hasPinConfigured)
+                                "Aktif · ${ownerLock.lockedAreas.size} area terkunci PIN Pemilik"
+                            else "Nonaktif · Tambahkan PIN terpisah saat delegasi",
+                            onClick = {
+                                runGuarded(com.daunpos.app.data.security.ProtectedArea.SECURITY_AND_PROFILE, "Keamanan & Kunci Pemilik") {
+                                    onOpenOwnerSecurity()
+                                }
+                            }
+                        )
+                        SettingsHubRow(
+                            icon = Icons.Filled.NotificationsActive,
+                            title = "Log Aktivitas & Anti-Kecurangan",
+                            subtitle = "Pantau pembatalan nota, cetak ulang struk, & ubah harga",
+                            onClick = {
+                                runGuarded(com.daunpos.app.data.security.ProtectedArea.SECURITY_AND_PROFILE, "Log Aktivitas") {
+                                    onOpenAuditLog()
+                                }
+                            }
+                        )
+                    }
+                }
+
+                // App Version Footer
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "Daun POS v${com.daunpos.app.BuildConfig.VERSION_NAME} (Build ${com.daunpos.app.BuildConfig.VERSION_CODE})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = InkSoft,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = com.daunpos.app.data.entitlement.ReceiptBrandingPolicy.BRANDING_DISPLAY_URL,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GreenDeep,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
@@ -330,32 +734,37 @@ fun PrinterSettingsScreen(
 }
 
 @Composable
-private fun ConnectionTypeTabs(selectedType: String, onSelect: (String) -> Unit) {
+private fun SettingsHubRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        connectionTypes.forEach { t ->
-            val active = t == selectedType
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(if (active) GreenDeep else Color.White)
-                    .border(1.dp, if (active) GreenDeep else Line, RoundedCornerShape(50))
-                    .clickable { onSelect(t) }
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    t,
-                    color = if (active) Color.White else Ink,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
-                )
-            }
+        com.daunpos.app.ui.components.IconSquircle(icon = icon, size = 34.dp, iconSize = 17.dp, cornerRadius = 10.dp)
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Ink)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = InkSoft, maxLines = 1)
         }
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = InkSoft, modifier = Modifier.size(18.dp))
     }
+}
+
+@Composable
+private fun ConnectionTypeTabs(selectedType: String, onSelect: (String) -> Unit) {
+    com.daunpos.app.ui.components.SegmentedGradientBar(
+        options = connectionTypes,
+        selected = selectedType,
+        onSelect = onSelect
+    )
 }
 
 @Composable
@@ -363,13 +772,10 @@ private fun PrinterStatusCard(
     bluetooth: com.daunpos.app.printer.BluetoothPrinterState,
     onDisconnect: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color.White)
-            .border(1.dp, Line, RoundedCornerShape(18.dp))
-            .padding(16.dp)
+    com.daunpos.app.ui.components.LuxuryCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 18.dp,
+        contentPadding = PaddingValues(16.dp)
     ) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1215,6 +1621,9 @@ private fun BankNotificationListenerCard(
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 isGranted = com.daunpos.app.notification.PaymentNotificationBridge.isNotificationAccessGranted(context)
+                if (isGranted) {
+                    com.daunpos.app.notification.PaymentNotificationBridge.requestRebind(context)
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -1323,6 +1732,15 @@ private fun BankNotificationListenerCard(
                     ) {
                         Text("Aktifkan", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
+                } else if (!isConnected) {
+                    Button(
+                        onClick = { com.daunpos.app.notification.PaymentNotificationBridge.forceRebindService(context) },
+                        colors = ButtonDefaults.buttonColors(containerColor = GreenDeep),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text("Hubungkan", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
@@ -1389,28 +1807,71 @@ private fun BankNotificationListenerCard(
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
-
-            // Test simulation button
-            OutlinedButton(
-                onClick = {
-                    com.daunpos.app.notification.PaymentNotificationBridge.postPayment(
-                        com.daunpos.app.notification.BankNotificationEvent(
-                            sourcePackage = "id.co.bri.brimo",
-                            bankName = "BRImo (Bank BRI)",
-                            amount = 25000,
-                            senderName = "Budi Santoso",
-                            rawTitle = "Transfer Masuk Berhasil",
-                            rawText = "Dana masuk sebesar Rp 25.000 dari Budi Santoso"
+            if (com.daunpos.app.BuildConfig.DEBUG) {
+                Spacer(Modifier.height(10.dp))
+                // Debug-only simulation button — hidden in production release builds
+                OutlinedButton(
+                    onClick = {
+                        val simulated = com.daunpos.app.notification.BankNotificationParser.parseNotification(
+                            packageName = "id.co.bri.brimo",
+                            title = "Transfer Masuk Berhasil",
+                            text = "Dana masuk sebesar Rp 25.000 dari Budi Santoso"
                         )
-                    )
-                },
-                modifier = Modifier.fillMaxWidth().height(38.dp),
-                shape = RoundedCornerShape(10.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Line)
-            ) {
-                Text("Uji notifikasi", fontSize = 11.sp, color = InkSoft)
+                        if (simulated != null) {
+                            com.daunpos.app.notification.PaymentNotificationBridge.postPayment(simulated)
+                            com.daunpos.app.notification.PaymentAudioNotifier.announcePayment(
+                                context,
+                                simulated.amount,
+                                simulated.bankName
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(38.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+                ) {
+                    Text("Debug: Simulasi Notifikasi", fontSize = 11.sp, color = InkSoft)
+                }
             }
+        }
+    }
+}
+
+@Composable
+fun SubscriptionPlanCard(
+    onOpenPricing: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    com.daunpos.app.ui.components.HeroFinancialCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenPricing),
+        cornerRadius = 20.dp,
+        contentPadding = PaddingValues(18.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            com.daunpos.app.ui.components.DaunPOSLogoMark(size = 44.dp)
+            Spacer(Modifier.width(13.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Upgrade ke DaunPOS Pro",
+                    color = Color.White,
+                    fontWeight = FontWeight.ExtraBold,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "3 Workspace bisnis, bebas iklan & tanpa watermark",
+                    color = Color(0xFFD8F1D2),
+                    style = MaterialTheme.typography.bodySmall,
+                    lineHeight = 16.sp
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            com.daunpos.app.ui.components.GlassPill("Lihat →")
         }
     }
 }

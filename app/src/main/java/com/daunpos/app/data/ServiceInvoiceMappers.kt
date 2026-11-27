@@ -43,7 +43,7 @@ private fun decodeServiceItems(raw: String): List<OrderItem> = runCatching {
             unitLabel = item.optString("unitLabel", "layanan"),
             description = item.optString("description"),
             durationMinutes = item.optInt("durationMinutes").coerceAtLeast(0),
-            category = item.optString("category", "Lainnya").ifBlank { "Lainnya" }
+            category = item.optString("category", "").trim()
         )
     }
 }.getOrDefault(emptyList())
@@ -67,6 +67,7 @@ fun ServiceOrderWithPayments.toDomain(): ServiceInvoice {
         createdAt = order.createdAt,
         customerName = order.customerName,
         customerPhone = order.customerPhone,
+        customerEmail = order.customerEmail,
         items = decodeServiceItems(order.itemsJson),
         subtotal = order.subtotal,
         discount = order.discount,
@@ -74,7 +75,11 @@ fun ServiceOrderWithPayments.toDomain(): ServiceInvoice {
         total = order.total,
         note = order.note,
         workStatus = runCatching { ServiceWorkStatus.valueOf(order.workStatus) }.getOrDefault(ServiceWorkStatus.WAITING),
-        payments = paymentModels
+        payments = paymentModels,
+        scheduledAt = order.scheduledAt,
+        labelColorHex = order.labelColorHex,
+        labelName = order.labelName,
+        locationMapUrl = order.locationMapUrl
     )
 }
 
@@ -83,13 +88,18 @@ fun ServiceInvoice.toEntity(): ServiceOrderEntity = ServiceOrderEntity(
     createdAt = createdAt,
     customerName = customerName,
     customerPhone = customerPhone,
+    customerEmail = customerEmail,
     itemsJson = encodeServiceItems(items),
     subtotal = subtotal,
     discount = discount,
     tax = tax,
     total = total,
     note = note,
-    workStatus = workStatus.name
+    workStatus = workStatus.name,
+    scheduledAt = scheduledAt,
+    labelColorHex = labelColorHex,
+    labelName = labelName,
+    locationMapUrl = locationMapUrl
 )
 
 fun ServicePayment.toEntity(): ServicePaymentEntity = ServicePaymentEntity(

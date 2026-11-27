@@ -89,6 +89,7 @@ fun TransactionDetailScreen(
     val lastTx by vm.lastTransaction.collectAsState()
     val settings by vm.receiptSettings.collectAsState()
     val storeProfile by vm.storeProfile.collectAsState()
+    val waTemplate by vm.whatsappTemplate.collectAsState()
     val whatsappAvailable = remember(context) { ReceiptSharing.isWhatsAppAvailable(context) }
     var databaseTx by remember(transactionId) { mutableStateOf<Transaction?>(null) }
     var loadingTransaction by remember(transactionId) { mutableStateOf(true) }
@@ -137,7 +138,7 @@ fun TransactionDetailScreen(
 
     fun shareWhatsApp() {
         runCatching {
-            ReceiptSharing.shareWithImage(context, tx, storeProfile, buildReceiptText(tx, settings))
+            ReceiptSharing.sharePdfToWhatsApp(context, tx, storeProfile, settings, template = waTemplate)
         }
     }
 
@@ -180,12 +181,9 @@ fun TransactionDetailScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(GreenDeep)
-                            .padding(20.dp)
+                    com.daunpos.app.ui.components.HeroFinancialCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 20.dp
                     ) {
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {

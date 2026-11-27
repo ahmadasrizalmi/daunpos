@@ -41,31 +41,71 @@ fun Product.toEntity(): ProductEntity = ProductEntity(
     unitLabel = unitLabel
 )
 
-fun StoreProfileEntity.toDomain(): StoreProfile = StoreProfile(
-    storeName = storeName,
-    businessCategory = BusinessCategory.fromId(businessType),
-    address = address,
-    phoneNumber = phoneNumber,
-    taxPercentage = taxPercentage,
-    staticQris = staticQrisRaw,
-    isMultiUserEnabled = isMultiUserEnabled,
-    isOnboardingCompleted = isOnboardingCompleted
-)
+fun StoreProfileEntity.toDomain(): StoreProfile {
+    val category = BusinessCategory.fromId(businessType)
+    val headers = runCatching {
+        val array = JSONArray(receiptHeaderLinesJson)
+        (0 until array.length()).map { array.getString(it) }
+    }.getOrDefault(listOf(storeName).filter { it.isNotBlank() })
 
-fun StoreProfile.toEntity(): StoreProfileEntity = StoreProfileEntity(
-    id = 1,
-    storeName = storeName,
-    businessType = businessCategory.id,
-    address = address,
-    phoneNumber = phoneNumber,
-    logoUri = null,
-    taxPercentage = taxPercentage,
-    staticQrisRaw = staticQris,
-    merchantNmid = "",
-    isMultiUserEnabled = isMultiUserEnabled,
-    isAutoVerificationEnabled = false,
-    isOnboardingCompleted = isOnboardingCompleted
-)
+    return StoreProfile(
+        storeName = storeName,
+        businessCategory = category,
+        address = address,
+        phoneNumber = phoneNumber,
+        logoUri = logoUri,
+        taxPercentage = receiptTaxPercentage.coerceIn(0, 100),
+        staticQris = staticQrisRaw,
+        isMultiUserEnabled = isMultiUserEnabled,
+        isOnboardingCompleted = isOnboardingCompleted,
+        bankAccountSettings = BankAccountSettings(
+            bankName = bankName,
+            accountNumber = bankAccountNumber,
+            accountHolder = bankAccountHolder
+        ),
+        receiptSettings = ReceiptSettings(
+            paperWidth = if (receiptPaperWidth == 80) 80 else 58,
+            autoPrint = receiptAutoPrint,
+            showLogo = receiptShowLogo,
+            showQR = false,
+            taxPercentage = receiptTaxPercentage.coerceIn(0, 100),
+            headerLines = headers,
+            footerText = receiptFooterText
+        )
+    )
+}
+
+fun StoreProfile.toEntity(): StoreProfileEntity {
+    val receipt = receiptSettings.copy(
+        taxPercentage = receiptSettings.taxPercentage.coerceIn(0, 100),
+        paperWidth = if (receiptSettings.paperWidth == 80) 80 else 58,
+        showQR = false
+    )
+    val normalizedBank = bankAccountSettings
+    return StoreProfileEntity(
+        id = 1,
+        storeName = storeName.trim(),
+        businessType = businessCategory.id,
+        address = address.trim(),
+        phoneNumber = phoneNumber.trim(),
+        logoUri = logoUri,
+        taxPercentage = receipt.taxPercentage,
+        staticQrisRaw = staticQris,
+        merchantNmid = "",
+        isMultiUserEnabled = isMultiUserEnabled,
+        isAutoVerificationEnabled = false,
+        isOnboardingCompleted = isOnboardingCompleted,
+        bankName = normalizedBank.bankName,
+        bankAccountNumber = normalizedBank.accountNumber,
+        bankAccountHolder = normalizedBank.accountHolder,
+        receiptPaperWidth = receipt.paperWidth,
+        receiptAutoPrint = receipt.autoPrint,
+        receiptShowLogo = receipt.showLogo,
+        receiptTaxPercentage = receipt.taxPercentage,
+        receiptHeaderLinesJson = JSONArray(receipt.headerLines).toString(),
+        receiptFooterText = receipt.footerText
+    )
+}
 
 fun ShiftEntity.toDomain(): ShiftRecord = ShiftRecord(
     id = id,
@@ -128,7 +168,7 @@ fun TransactionEntity.toDomain(): Transaction {
                 unitLabel = obj.optString("unitLabel", "unit"),
                 description = obj.optString("description", ""),
                 durationMinutes = obj.optInt("durationMinutes", 0).coerceAtLeast(0),
-                category = obj.optString("category", "Lainnya").ifBlank { "Lainnya" }
+                category = obj.optString("category", "").trim()
             )
         }
     }.getOrDefault(emptyList())
@@ -146,7 +186,10 @@ fun TransactionEntity.toDomain(): Transaction {
         change = change,
         status = status,
         note = note,
-        tableNumber = tableNumber
+        tableNumber = tableNumber,
+        customerName = customerName,
+        customerPhone = customerPhone,
+        customerEmail = customerEmail
     )
 }
 
@@ -183,6 +226,9 @@ fun Transaction.toEntity(): TransactionEntity {
         change = change,
         status = status,
         note = note,
-        tableNumber = tableNumber
+        tableNumber = tableNumber,
+        customerName = customerName,
+        customerPhone = customerPhone,
+        customerEmail = customerEmail
     )
 }

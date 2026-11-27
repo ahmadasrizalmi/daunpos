@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Relation
 import androidx.room.Transaction
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 data class ServiceOrderWithPayments(
@@ -27,8 +28,14 @@ interface ServiceOrderDao {
     @Query("SELECT * FROM service_orders WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): ServiceOrderEntity?
 
+    @Query("SELECT * FROM service_orders ORDER BY createdAt DESC")
+    suspend fun getAll(): List<ServiceOrderEntity>
+
     @Insert
     suspend fun insert(order: ServiceOrderEntity)
+
+    @Upsert
+    suspend fun upsert(order: ServiceOrderEntity)
 
     @Query("UPDATE service_orders SET workStatus = :status WHERE id = :id")
     suspend fun updateWorkStatus(id: String, status: String): Int
@@ -39,8 +46,14 @@ interface ServicePaymentDao {
     @Insert
     suspend fun insert(payment: ServicePaymentEntity)
 
+    @Upsert
+    suspend fun upsert(payment: ServicePaymentEntity)
+
     @Query("SELECT COALESCE(SUM(amount), 0) FROM service_payments WHERE invoiceId = :invoiceId")
     suspend fun sumByInvoice(invoiceId: String): Long
+
+    @Query("SELECT * FROM service_payments ORDER BY paidAt ASC")
+    suspend fun getAll(): List<ServicePaymentEntity>
 
     @Query("SELECT * FROM service_payments WHERE invoiceId = :invoiceId ORDER BY paidAt ASC")
     suspend fun getByInvoice(invoiceId: String): List<ServicePaymentEntity>

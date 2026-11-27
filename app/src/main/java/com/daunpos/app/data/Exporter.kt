@@ -21,11 +21,11 @@ object Exporter {
     private fun csv(value: String): String =
         "\"" + value.replace("\"", "\"\"").replace("\r", " ").replace("\n", " ") + "\""
 
-    fun exportCsv(context: Context, transactions: List<Transaction>): File {
+    fun buildCsvString(transactions: List<Transaction>): String {
         val df = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale("id", "ID"))
         val rows = StringBuilder("\uFEFF")
         rows.append(
-            listOf("ID", "Waktu", "Tujuan", "Metode", "Subtotal", "Diskon", "Pajak", "Total", "HPP", "Profit Kotor", "Status", "Item")
+            listOf("ID", "Waktu", "Tujuan", "Pelanggan", "No. WhatsApp", "Email", "Metode", "Subtotal", "Diskon", "Pajak", "Total", "HPP", "Profit Kotor", "Status", "Item")
                 .joinToString(",") { csv(it) }
         ).append('\n')
 
@@ -40,6 +40,9 @@ object Exporter {
                 tx.id,
                 df.format(Date(tx.dateTime)),
                 tx.tableNumber,
+                tx.customerName,
+                tx.customerPhone,
+                tx.customerEmail,
                 tx.paymentMethod.label,
                 tx.subtotal.toString(),
                 tx.discount.toString(),
@@ -52,9 +55,39 @@ object Exporter {
             )
             rows.append(fields.joinToString(",") { csv(it) }).append('\n')
         }
+        return rows.toString()
+    }
 
+    fun exportCsv(context: Context, transactions: List<Transaction>): File {
         val file = File(context.cacheDir, "DaunPOS-${System.currentTimeMillis()}.csv")
-        file.writeText(rows.toString(), Charsets.UTF_8)
+        file.writeText(buildCsvString(transactions), Charsets.UTF_8)
+        return file
+    }
+
+    fun buildCustomersCsvString(customers: List<CustomerInsightRow>): String {
+        val df = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale("id", "ID"))
+        val rows = StringBuilder("\uFEFF")
+        rows.append(
+            listOf("Nama Pelanggan", "No. WhatsApp", "Email", "Jumlah Transaksi", "Total Belanja", "Terakhir Belanja")
+                .joinToString(",") { csv(it) }
+        ).append('\n')
+        customers.forEach { customer ->
+            val fields = listOf(
+                customer.name,
+                customer.phone,
+                customer.email,
+                customer.visitCount.toString(),
+                customer.totalSpent.toString(),
+                if (customer.lastVisitAt > 0L) df.format(Date(customer.lastVisitAt)) else ""
+            )
+            rows.append(fields.joinToString(",") { csv(it) }).append('\n')
+        }
+        return rows.toString()
+    }
+
+    fun exportCustomersCsv(context: Context, customers: List<CustomerInsightRow>): File {
+        val file = File(context.cacheDir, "DaunPOS-Pelanggan-${System.currentTimeMillis()}.csv")
+        file.writeText(buildCustomersCsvString(customers), Charsets.UTF_8)
         return file
     }
 
@@ -84,34 +117,34 @@ object Exporter {
         fun rupiah(value: Long): String = "Rp ${moneyFormat.format(value)}"
 
         val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(31, 92, 67)
+            color = PdfDesignTokens.GREEN_DEEP
             textSize = 18f
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
         }
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(20, 37, 30)
-            textSize = 14f
+            color = PdfDesignTokens.INK
+            textSize = 13f
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
         }
         val sectionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(20, 37, 30)
+            color = PdfDesignTokens.INK
             textSize = 10f
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
         }
         val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(35, 48, 42)
+            color = PdfDesignTokens.INK
             textSize = 8.5f
         }
         val smallPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(104, 119, 111)
+            color = PdfDesignTokens.INK_SOFT
             textSize = 8f
         }
         val boldPaint = Paint(bodyPaint).apply {
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
         }
         val totalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(31, 92, 67)
-            textSize = 11f
+            color = PdfDesignTokens.GREEN_DEEP
+            textSize = 11.5f
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
         }
         val whiteBoldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -120,23 +153,29 @@ object Exporter {
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
         }
         val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(220, 228, 221)
+            color = PdfDesignTokens.LINE_SOFT
             strokeWidth = 1f
         }
+        val topGradientFill = PdfDesignTokens.brandGradientPaint(pageWidth.toFloat(), 8f)
         val accentFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(31, 92, 67)
+            color = PdfDesignTokens.GREEN_DEEP
             style = Paint.Style.FILL
         }
         val paleFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(240, 247, 242)
+            color = PdfDesignTokens.GREEN_SOFT
             style = Paint.Style.FILL
+        }
+        val paleStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = PdfDesignTokens.MINT
+            style = Paint.Style.STROKE
+            strokeWidth = 0.8f
         }
         val whiteFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             style = Paint.Style.FILL
         }
         val altFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(248, 250, 248)
+            color = PdfDesignTokens.BG_ROW
             style = Paint.Style.FILL
         }
 
@@ -176,9 +215,11 @@ object Exporter {
 
         fun drawPageHeader() {
             canvas.drawColor(Color.WHITE)
-            canvas.drawRect(0f, 0f, pageWidth.toFloat(), 7f, accentFill)
-            drawFit(storeName.ifBlank { "DaunPOS" }, margin, 42, 330, brandPaint)
-            canvas.drawText("LAPORAN PENJUALAN", margin.toFloat(), 65f, titlePaint)
+            canvas.drawRect(0f, 0f, pageWidth.toFloat(), 8f, topGradientFill)
+            PdfDesignTokens.drawOfficialLogo(context, canvas, margin.toFloat(), 24f, 36f)
+            val textX = margin + 46
+            drawFit(storeName.ifBlank { "DaunPOS" }, textX, 42, 310, brandPaint)
+            canvas.drawText("LAPORAN PENJUALAN", textX.toFloat(), 58f, titlePaint)
             canvas.drawText(
                 "Periode: $periodLabel  ·  $rangeStart - $rangeEnd",
                 margin.toFloat(),
@@ -222,12 +263,21 @@ object Exporter {
                 y.toFloat(),
                 (x + width).toFloat(),
                 (y + 58).toFloat(),
-                7f,
-                7f,
+                10f,
+                10f,
                 paleFill
             )
-            drawFit(label, x + 10, y + 20, width - 20, smallPaint)
-            drawFit(value, x + 10, y + 43, width - 20, totalPaint)
+            canvas.drawRoundRect(
+                x.toFloat(),
+                y.toFloat(),
+                (x + width).toFloat(),
+                (y + 58).toFloat(),
+                10f,
+                10f,
+                paleStroke
+            )
+            drawFit(label, x + 12, y + 20, width - 24, smallPaint)
+            drawFit(value, x + 12, y + 43, width - 24, totalPaint)
         }
 
         fun drawPaymentRow(label: String, count: Int, amount: Long) {
@@ -372,27 +422,32 @@ object Exporter {
     }
 
     /**
-     * Bagikan file langsung ke WhatsApp (termasuk WhatsApp Business) dengan teks ringkasan.
-     * Fallback ke chooser generik bila WhatsApp tidak terpasang.
+     * Bagikan file dokumen dengan teks pendamping melalui Android Sharesheet (ClipData + FLAG_GRANT_READ_URI_PERMISSION).
      */
-    fun shareFileToWhatsApp(context: Context, file: File, mimeType: String, message: String) {
+    fun shareFileToWhatsApp(
+        context: Context,
+        file: File,
+        mimeType: String,
+        message: String,
+        phoneNumber: String = ""
+    ) {
         val uri: Uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
             file
         )
-        val send = Intent(Intent.ACTION_SEND).apply {
+        val baseIntent = Intent(Intent.ACTION_SEND).apply {
             type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_TEXT, message)
+            clipData = android.content.ClipData.newRawUri(file.name, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        val whatsapp = listOf("com.whatsapp", "com.whatsapp.w4b")
-            .firstOrNull { pkg -> runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess }
-        if (whatsapp != null) {
-            send.setPackage(whatsapp)
+        val chooser = Intent.createChooser(baseIntent, "Bagikan dokumen").apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        if (context !is Activity) send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(send)
+        context.startActivity(chooser)
     }
 }

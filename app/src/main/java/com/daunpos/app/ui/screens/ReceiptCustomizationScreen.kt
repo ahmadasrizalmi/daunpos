@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -33,9 +34,11 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,7 +69,8 @@ import com.daunpos.app.ui.theme.isTablet
 @Composable
 fun ReceiptCustomizationScreen(
     vm: DaunPOSViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenPricing: () -> Unit = {}
 ) {
     val config = LocalConfiguration.current
     val isTablet = config.isTablet
@@ -77,13 +81,12 @@ fun ReceiptCustomizationScreen(
     var line2 by remember { mutableStateOf(settings.headerLines.getOrElse(1) { "" }) }
     var line3 by remember { mutableStateOf(settings.headerLines.getOrElse(2) { "" }) }
     var footer by remember { mutableStateOf(settings.footerText) }
-    var showLogo by remember { mutableStateOf(settings.showLogo) }
-    var taxRate by remember { mutableStateOf(settings.taxPercentage) }
+    var taxRate by remember { mutableIntStateOf(settings.taxPercentage) }
 
     val currentSettings = settings.copy(
         headerLines = listOf(line1, line2, line3).filter { it.isNotBlank() },
         footerText = footer,
-        showLogo = showLogo,
+        showLogo = false,
         showQR = false,
         taxPercentage = taxRate
     )
@@ -144,7 +147,6 @@ fun ReceiptCustomizationScreen(
                         line2 = line2, onLine2 = { line2 = it },
                         line3 = line3, onLine3 = { line3 = it },
                         footer = footer, onFooter = { footer = it },
-                        showLogo = showLogo, onShowLogo = { showLogo = it },
                         taxRate = taxRate, onTaxRate = { taxRate = it }
                     )
 
@@ -205,7 +207,6 @@ fun ReceiptCustomizationScreen(
                     line2 = line2, onLine2 = { line2 = it },
                     line3 = line3, onLine3 = { line3 = it },
                     footer = footer, onFooter = { footer = it },
-                    showLogo = showLogo, onShowLogo = { showLogo = it },
                     taxRate = taxRate, onTaxRate = { taxRate = it }
                 )
 
@@ -231,7 +232,6 @@ private fun ReceiptFormContent(
     line2: String, onLine2: (String) -> Unit,
     line3: String, onLine3: (String) -> Unit,
     footer: String, onFooter: (String) -> Unit,
-    showLogo: Boolean, onShowLogo: (Boolean) -> Unit,
     taxRate: Int, onTaxRate: (Int) -> Unit
 ) {
     var showTaxInfo by remember { mutableStateOf(false) }
@@ -244,38 +244,6 @@ private fun ReceiptFormContent(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Logo Card
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(Color.White)
-                .border(1.dp, Line, RoundedCornerShape(18.dp))
-                .padding(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(GreenSoft),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.Image, contentDescription = null, tint = GreenDeep)
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Merek DaunPOS di Struk", style = MaterialTheme.typography.titleSmall, color = Ink, fontWeight = FontWeight.SemiBold)
-                    Text("Logo di struk", style = MaterialTheme.typography.labelSmall, color = InkSoft)
-                }
-                Switch(
-                    checked = showLogo,
-                    onCheckedChange = onShowLogo,
-                    colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Green, uncheckedThumbColor = Color.White, uncheckedTrackColor = Line)
-                )
-            }
-        }
-
         // Header Text Card
         Box(
             modifier = Modifier
@@ -370,5 +338,13 @@ private fun ReceiptFormContent(
                 )
             }
         }
+
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = "DaunPOS v${com.daunpos.app.BuildConfig.VERSION_NAME}",
+            style = MaterialTheme.typography.labelSmall,
+            color = InkSoft.copy(alpha = 0.6f),
+            modifier = Modifier.padding(bottom = 24.dp)
+        )
     }
 }

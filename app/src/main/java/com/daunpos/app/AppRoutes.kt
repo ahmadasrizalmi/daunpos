@@ -8,6 +8,11 @@ import java.nio.charset.StandardCharsets
  * Invoice numbers currently start with '#', which URI parsers interpret as a fragment delimiter.
  */
 object AppRoutes {
+    const val PRICING = "pricing"
+    const val BARCODE_LABELS = "barcode_labels"
+    const val OWNER_SECURITY = "owner_security"
+    const val AUDIT_LOG = "audit_log"
+
     fun success(transactionId: String): String {
         require(transactionId.isNotBlank()) { "ID transaksi wajib diisi." }
         val encodedId = URLEncoder

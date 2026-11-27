@@ -34,7 +34,16 @@ data class StoreProfileEntity(
     val merchantNmid: String = "",
     val isMultiUserEnabled: Boolean = false,
     val isAutoVerificationEnabled: Boolean = false,
-    val isOnboardingCompleted: Boolean = false
+    val isOnboardingCompleted: Boolean = true,
+    val bankName: String = "",
+    val bankAccountNumber: String = "",
+    val bankAccountHolder: String = "",
+    val receiptPaperWidth: Int = 58,
+    val receiptAutoPrint: Boolean = false,
+    val receiptShowLogo: Boolean = false,
+    val receiptTaxPercentage: Int = 0,
+    val receiptHeaderLinesJson: String = "[\"Nama Toko\"]",
+    val receiptFooterText: String = "Terima kasih telah berbelanja."
 )
 
 @Entity(tableName = "store_staff")
@@ -61,7 +70,10 @@ data class TransactionEntity(
     val change: Int?,
     val status: String,
     val note: String,
-    val tableNumber: String = "Take Away"
+    val tableNumber: String = "Take Away",
+    val customerName: String = "",
+    val customerPhone: String = "",
+    val customerEmail: String = ""
 )
 
 @Entity(tableName = "users")

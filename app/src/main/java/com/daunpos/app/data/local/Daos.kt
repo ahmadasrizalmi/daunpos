@@ -50,6 +50,9 @@ interface TransactionDao {
     @Insert
     suspend fun insert(transaction: TransactionEntity)
 
+    @Upsert
+    suspend fun upsert(transaction: TransactionEntity)
+
     @Query("UPDATE transactions SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: String, status: String)
 }
@@ -58,6 +61,9 @@ interface TransactionDao {
 interface UserDao {
     @Query("SELECT * FROM users")
     fun observeAll(): Flow<List<UserEntity>>
+
+    @Query("SELECT * FROM users")
+    suspend fun getAll(): List<UserEntity>
 
     @Query("SELECT * FROM users WHERE username = :username LIMIT 1")
     suspend fun getByUsername(username: String): UserEntity?
@@ -77,6 +83,9 @@ interface ShiftDao {
     @Query("SELECT * FROM shifts ORDER BY startTime DESC")
     fun observeAll(): Flow<List<ShiftEntity>>
 
+    @Query("SELECT * FROM shifts ORDER BY startTime DESC")
+    suspend fun getAll(): List<ShiftEntity>
+
     @Query("SELECT * FROM shifts WHERE status = 'OPEN' ORDER BY startTime DESC LIMIT 1")
     suspend fun getActiveShift(): ShiftEntity?
 
@@ -91,6 +100,9 @@ interface StoreProfileDao {
 
     @Query("SELECT * FROM store_profile WHERE id = 1 LIMIT 1")
     suspend fun getProfile(): StoreProfileEntity?
+
+    @Query("SELECT * FROM store_profile WHERE id = 1 LIMIT 1")
+    fun getProfileSync(): StoreProfileEntity?
 
     @Upsert
     suspend fun upsert(profile: StoreProfileEntity)

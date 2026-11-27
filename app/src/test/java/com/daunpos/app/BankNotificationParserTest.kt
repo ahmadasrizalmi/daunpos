@@ -207,4 +207,95 @@ class BankNotificationParserTest {
         com.daunpos.app.notification.PaymentNotificationBridge.markConsumed(event.id)
         assertTrue("Notifikasi yang sudah dipakai harus ditandai dikonsumsi", com.daunpos.app.notification.PaymentNotificationBridge.isConsumed(event.id))
     }
+
+    @Test
+    fun testRealWorldMerchantAndEwalletNotificationsNoFalseRejection() {
+        // Sebelumnya ditolak karena mengandung "pembayaran merchant" atau "pembayaran di"
+        val bsiMerchant = BankNotificationParser.parseNotification(
+            packageName = "com.bankbsi.merchant",
+            title = "Pembayaran Merchant QRIS",
+            text = "Pembayaran QRIS berhasil diterima di outlet Kopi Daun sebesar Rp 35.000"
+        )
+        assertNotNull("Notifikasi merchant QRIS dengan kata 'pembayaran merchant' harus diterima", bsiMerchant)
+        assertEquals(35000, bsiMerchant?.amount)
+
+        // Sebelumnya ditolak karena "menerima Rp..." tanpa kata pembayaran/transfer di tengah
+        val danaShort = BankNotificationParser.parseNotification(
+            packageName = "id.dana",
+            title = "DANA",
+            text = "Kamu menerima Rp25.000 dari Andi"
+        )
+        assertNotNull("Notifikasi DANA 'Kamu menerima Rp25.000' harus diterima", danaShort)
+        assertEquals(25000, danaShort?.amount)
+
+        // Sebelumnya ditolak karena "QRIS" dan "berhasil" terpisah nominal
+        val gopaySplit = BankNotificationParser.parseNotification(
+            packageName = "com.gojek.gopaymerchant",
+            title = "GoPay Merchant",
+            text = "QRIS +Rp 18.500 berhasil masuk ke saldo"
+        )
+        assertNotNull("Notifikasi GoPay dengan +Rp dan QRIS terpisah harus diterima", gopaySplit)
+        assertEquals(18500, gopaySplit?.amount)
+
+        // Bahasa Inggris (myBCA / SeaBank / Jago English locale)
+        val englishNotif = BankNotificationParser.parseNotification(
+            packageName = "com.bca.mybca.omni.android",
+            title = "Incoming Transfer",
+            text = "You received Rp 120.000,50 from JOHN DOE"
+        )
+        assertNotNull("Notifikasi berbahasa Inggris harus diterima", englishNotif)
+        assertEquals(120000, englishNotif?.amount)
+        assertEquals("myBCA", englishNotif?.bankName)
+
+        // Notifikasi merchant GoBiz / Shopee Partner ("Pembayaran GoPay/ShopeePay Rp X berhasil")
+        val gobizGopay = BankNotificationParser.parseNotification(
+            packageName = "com.gojek.gobiz",
+            title = "GoBiz",
+            text = "Pembayaran GoPay Rp 15.000 berhasil!"
+        )
+        assertNotNull("Notifikasi GoBiz 'Pembayaran GoPay Rp 15.000 berhasil!' harus diterima", gobizGopay)
+        assertEquals(15000, gobizGopay?.amount)
+
+        val shopeePartner = BankNotificationParser.parseNotification(
+            packageName = "com.shopee.merchant.id",
+            title = "Shopee Partner",
+            text = "Pembayaran ShopeePay senilai 20.000 berhasil"
+        )
+        assertNotNull("Notifikasi Shopee Partner dengan 'senilai 20.000' harus diterima", shopeePartner)
+        assertEquals(20000, shopeePartner?.amount)
+    }
+
+    @Test
+    fun testExtractAmountWithNonZeroCentsDoesNotMultiplyBy100() {
+        assertEquals(15500, BankNotificationParser.extractAmount("Dana masuk Rp 15.500,50"))
+        assertEquals(50000, BankNotificationParser.extractAmount("QRIS +Rp50.000,- berhasil"))
+        assertEquals(25000, BankNotificationParser.extractAmount("You received IDR 25,000.75"))
+    }
+
+    @Test
+    fun testBridgeFindRecentMatchingPaymentPreventsRaceCondition() {
+        val now = System.currentTimeMillis()
+        val event = com.daunpos.app.notification.BankNotificationEvent(
+            sourcePackage = "com.gojek.gobiz",
+            bankName = "GoBiz Merchant",
+            amount = 47500,
+            rawTitle = "Pembayaran QRIS Berhasil",
+            rawText = "Menerima pembayaran QRIS Rp 47.500",
+            timestamp = now - 5_000L
+        )
+        com.daunpos.app.notification.PaymentNotificationBridge.postPayment(event)
+        val matched = com.daunpos.app.notification.PaymentNotificationBridge.findRecentMatchingPayment(
+            amount = 47500,
+            sinceTimestamp = now - 60_000L
+        )
+        assertNotNull("Event yang masuk sebelum tab QRIS dibuka harus tetap ditemukan", matched)
+        assertEquals(event.id, matched?.id)
+
+        com.daunpos.app.notification.PaymentNotificationBridge.markConsumed(event.id)
+        val afterConsume = com.daunpos.app.notification.PaymentNotificationBridge.findRecentMatchingPayment(
+            amount = 47500,
+            sinceTimestamp = now - 60_000L
+        )
+        assertNull("Event yang sudah dikonsumsi tidak boleh cocok lagi", afterConsume)
+    }
 }

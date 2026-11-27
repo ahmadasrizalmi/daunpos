@@ -25,6 +25,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Share
+import com.daunpos.app.ui.components.GlassPill
+import com.daunpos.app.ui.components.HeroFinancialCard
+import com.daunpos.app.ui.components.LuxuryCard
 import com.daunpos.app.ui.components.DaunPOSButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -77,6 +81,7 @@ fun SuccessScreen(
     val lastTx by vm.lastTransaction.collectAsState()
     val settings by vm.receiptSettings.collectAsState()
     val storeProfile by vm.storeProfile.collectAsState()
+    val waTemplate by vm.whatsappTemplate.collectAsState()
     val whatsappAvailable = remember(context) { ReceiptSharing.isWhatsAppAvailable(context) }
     var databaseTx by remember(transactionId) { mutableStateOf<Transaction?>(null) }
     var loadingReceipt by remember(transactionId) { mutableStateOf(true) }
@@ -122,7 +127,7 @@ fun SuccessScreen(
         return
     }
 
-    var scale by remember { mutableStateOf(0.4f) }
+    var scale by remember { mutableFloatStateOf(0.4f) }
     val animatedScale by animateFloatAsState(
         targetValue = scale,
         animationSpec = tween(500),
@@ -132,7 +137,7 @@ fun SuccessScreen(
 
     fun shareWhatsApp() {
         runCatching {
-            ReceiptSharing.shareWithImage(context, tx, storeProfile, buildReceiptText(tx, settings))
+            ReceiptSharing.sharePdfToWhatsApp(context, tx, storeProfile, settings, template = waTemplate)
         }
     }
 
@@ -246,40 +251,45 @@ fun SuccessScreen(
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(Modifier.height(24.dp))
-
-            Box(
-                modifier = Modifier
-                    .size(90.dp)
-                    .scale(animatedScale)
-                    .clip(CircleShape)
-                    .background(Green),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(46.dp))
+            HeroFinancialCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .scale(animatedScale)
+                            .clip(CircleShape)
+                            .background(Color(0xFF9BD449).copy(alpha = 0.24f))
+                            .border(2.dp, Color(0xFF9BD449), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(34.dp))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text("Transaksi Berhasil!", style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.height(3.dp))
+                    Text("${tx.id} · ${tx.tableNumber}", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD8F1D2))
+                    Spacer(Modifier.height(12.dp))
+                    Text(formatRupiah(tx.total), style = MaterialTheme.typography.displayMedium, fontSize = 30.sp, color = Color.White, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.height(8.dp))
+                    GlassPill("${tx.paymentMethod.label} · Lunas")
+                }
             }
 
             Spacer(Modifier.height(16.dp))
-            Text("Transaksi Berhasil!", style = MaterialTheme.typography.headlineSmall, color = Ink, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(4.dp))
-            Text("${tx.id} · ${tx.tableNumber}", style = MaterialTheme.typography.bodyMedium, color = InkSoft)
 
-            Spacer(Modifier.height(20.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color.White)
-                    .border(1.dp, Line, RoundedCornerShape(18.dp))
-                    .padding(16.dp)
+            LuxuryCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)
             ) {
-                Column {
-                    SummaryRow("Total", formatRupiah(tx.total), bold = true)
-                    SummaryRow("Metode", tx.paymentMethod.label)
-                    tx.cashReceived?.let { SummaryRow("Tunai", formatRupiah(it)) }
-                    tx.change?.let { SummaryRow("Kembalian", formatRupiah(it)) }
-                }
+                SummaryRow("Total", formatRupiah(tx.total), bold = true)
+                SummaryRow("Metode", tx.paymentMethod.label)
+                if (tx.customerName.isNotBlank()) SummaryRow("Pelanggan", tx.customerName)
+                if (tx.customerPhone.isNotBlank()) SummaryRow("WhatsApp", tx.customerPhone)
+                tx.cashReceived?.let { SummaryRow("Tunai", formatRupiah(it)) }
+                tx.change?.let { SummaryRow("Kembalian", formatRupiah(it)) }
             }
 
             Spacer(Modifier.height(18.dp))

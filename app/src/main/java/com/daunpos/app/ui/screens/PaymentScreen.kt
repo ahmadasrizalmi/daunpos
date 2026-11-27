@@ -3,10 +3,10 @@ package com.daunpos.app.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PointOfSale
 import androidx.compose.material.icons.filled.Print
@@ -59,6 +60,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,7 +69,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -87,10 +88,10 @@ import com.daunpos.app.data.PinPolicy
 import com.daunpos.app.data.PaymentMethod
 import com.daunpos.app.data.formatRupiah
 import com.daunpos.app.data.formatDurationMinutes
-import com.daunpos.app.data.qris.DynamicQrisConverter
 import com.daunpos.app.data.qris.QrisConverter
 import com.daunpos.app.notification.BankNotificationEvent
 import com.daunpos.app.notification.PaymentNotificationBridge
+import com.daunpos.app.ui.components.DynamicQrisPaymentCard
 import com.daunpos.app.ui.components.QrisTutorialDialog
 import com.daunpos.app.ui.theme.Bg
 import com.daunpos.app.ui.theme.Danger
@@ -137,12 +138,20 @@ fun PaymentScreen(
     val effectiveDiscount = remember(discount, subtotal) { vm.cartDiscount }
     val receiptSettings by vm.receiptSettings.collectAsState()
     val bankAccount by vm.bankAccountSettings.collectAsState()
+    val allTransactions by vm.transactions.collectAsState()
+    val allServiceInvoices by vm.serviceInvoices.collectAsState()
+    val knownCustomers = remember(allTransactions, allServiceInvoices) {
+        com.daunpos.app.data.ReportAnalytics.customerInsights(allTransactions, allServiceInvoices).take(6)
+    }
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var method by remember { mutableStateOf(PaymentMethod.CASH) }
     var cashInput by remember { mutableStateOf("") }
+    var customerName by remember { mutableStateOf("") }
+    var customerPhone by remember { mutableStateOf("") }
+    var customerEmail by remember { mutableStateOf("") }
     val cashReceived = cashInput.toIntOrNull() ?: 0
     val change = cashReceived - total
 
@@ -150,7 +159,7 @@ fun PaymentScreen(
     var isSubmitting by remember { mutableStateOf(false) }
 
     // QRIS countdown is informational only; it never marks a payment as successful.
-    var qrisCountdown by remember { mutableStateOf(300) }
+    var qrisCountdown by remember { mutableIntStateOf(300) }
 
     // Notification events are candidates only. A cashier must confirm the incoming transfer.
     val invoiceOpenedTimestamp = remember { System.currentTimeMillis() }
@@ -169,6 +178,9 @@ fun PaymentScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 isNotificationAccessGranted = PaymentNotificationBridge.isNotificationAccessGranted(context)
+                if (isNotificationAccessGranted) {
+                    PaymentNotificationBridge.requestRebind(context)
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -208,6 +220,9 @@ fun PaymentScreen(
             cashReceived = cash,
             tableNumber = tableNumber,
             verifiedPaymentEvent = verifiedPaymentEvent,
+            customerName = customerName,
+            customerPhone = customerPhone,
+            customerEmail = customerEmail,
             onSuccess = { id ->
                 pendingVerifiedEvent?.let { PaymentNotificationBridge.markConsumed(it.id) }
                 isSubmitting = false
@@ -266,12 +281,20 @@ fun PaymentScreen(
     // Dilindungi: (a) jendela waktu aktif, (b) penandaan konsumsi unik notifikasi, dan (c) konfirmasi kasir
     LaunchedEffect(method, total) {
         if (method == PaymentMethod.QRIS || method == PaymentMethod.TRANSFER) {
+            val windowStart = invoiceOpenedTimestamp - 60_000L
+            // Cek dulu buffer notifikasi terbaru agar tidak terjadi race condition jika bayar sebelum tab dibuka
+            if (pendingVerifiedEvent == null && !isSubmitting) {
+                PaymentNotificationBridge.findRecentMatchingPayment(total, windowStart)?.let { matched ->
+                    pendingVerifiedEvent = matched
+                    autoVerifiedMessage = "✓ Notifikasi ${matched.bankName}: ${formatRupiah(matched.amount)} terdeteksi!"
+                }
+            }
             PaymentNotificationBridge.incomingPayments.collect { event ->
-                val isRecent = event.timestamp >= (invoiceOpenedTimestamp - 10000L)
+                val isRecent = event.timestamp >= windowStart
                 val isNotConsumed = !PaymentNotificationBridge.isConsumed(event.id)
                 if (event.amount == total && isRecent && isNotConsumed && !isSubmitting) {
                     pendingVerifiedEvent = event
-                    autoVerifiedMessage = "✓ Notifikasi ${event.bankName}: Rp ${formatRupiah(event.amount)} terdeteksi!"
+                    autoVerifiedMessage = "✓ Notifikasi ${event.bankName}: ${formatRupiah(event.amount)} terdeteksi!"
                 }
             }
         }
@@ -449,20 +472,18 @@ fun PaymentScreen(
                     ) {
                         Column {
                             // Total Tagihan Header
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(GreenDeep)
-                                    .padding(18.dp)
+                            com.daunpos.app.ui.components.HeroFinancialCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 20.dp,
+                                contentPadding = PaddingValues(18.dp)
                             ) {
                                 Column {
-                                    Text("Total Tagihan", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFB7DFC8))
+                                    Text("Total Tagihan", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFD8F1D2))
                                     Text(
                                         formatRupiah(total),
                                         style = MaterialTheme.typography.displayMedium,
                                         color = Color.White,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.ExtraBold
                                     )
                                 }
                             }
@@ -552,8 +573,18 @@ fun PaymentScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        CheckoutCustomerCard(
+                            customerName = customerName,
+                            onNameChange = { customerName = it },
+                            customerPhone = customerPhone,
+                            onPhoneChange = { customerPhone = it },
+                            customerEmail = customerEmail,
+                            onEmailChange = { customerEmail = it },
+                            knownCustomers = knownCustomers
+                        )
                         PaymentOptionsContent(
                             vm = vm,
                             isTablet = true,
@@ -596,23 +627,20 @@ fun PaymentScreen(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Total bill
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(GreenDeep)
-                        .padding(20.dp)
+                // Unified Hero Total Card
+                com.daunpos.app.ui.components.HeroFinancialCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 22.dp
                 ) {
-                    Column {
-                        Text("Total Tagihan", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFB7DFC8))
-                        Text(
-                            formatRupiah(total),
-                            style = MaterialTheme.typography.displayMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Text("Total Tagihan · $tableNumber", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD8F1D2))
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        formatRupiah(total),
+                        style = MaterialTheme.typography.displayMedium,
+                        fontSize = 30.sp,
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold
+                    )
                 }
 
                 // Compact order summary
@@ -672,6 +700,16 @@ fun PaymentScreen(
                     }
                 }
 
+                CheckoutCustomerCard(
+                    customerName = customerName,
+                    onNameChange = { customerName = it },
+                    customerPhone = customerPhone,
+                    onPhoneChange = { customerPhone = it },
+                    customerEmail = customerEmail,
+                    onEmailChange = { customerEmail = it },
+                    knownCustomers = knownCustomers
+                )
+
                 PaymentOptionsContent(
                     vm = vm,
                     isTablet = isTablet,
@@ -708,6 +746,121 @@ fun PaymentScreen(
 }
 
 @Composable
+private fun CheckoutCustomerCard(
+    customerName: String,
+    onNameChange: (String) -> Unit,
+    customerPhone: String,
+    onPhoneChange: (String) -> Unit,
+    customerEmail: String,
+    onEmailChange: (String) -> Unit,
+    knownCustomers: List<com.daunpos.app.data.CustomerInsightRow>
+) {
+    com.daunpos.app.ui.components.LuxuryCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            com.daunpos.app.ui.components.IconSquircle(
+                icon = Icons.Filled.Person,
+                size = 32.dp,
+                iconSize = 16.dp,
+                cornerRadius = 10.dp
+            )
+            Column(Modifier.weight(1f)) {
+                Text("Data Pelanggan", style = MaterialTheme.typography.titleSmall, color = Ink, fontWeight = FontWeight.Bold)
+                Text("Opsional · kirim struk PDF langsung ke WhatsApp", style = MaterialTheme.typography.labelSmall, color = InkSoft)
+            }
+        }
+
+        if (knownCustomers.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                knownCustomers.forEach { customer ->
+                    val selected = customer.phone.isNotBlank() && customer.phone == customerPhone
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (selected) GreenSoft else Bg)
+                            .border(1.dp, if (selected) Green else Line, RoundedCornerShape(50))
+                            .clickable {
+                                onNameChange(customer.name)
+                                onPhoneChange(customer.phone)
+                                onEmailChange(customer.email)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = customer.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) GreenDeep else Ink,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = customerName,
+            onValueChange = { onNameChange(it.take(60)) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Nama pelanggan (opsional)") },
+            singleLine = true,
+            shape = RoundedCornerShape(13.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Green,
+                unfocusedBorderColor = Line,
+                focusedLabelColor = GreenDeep,
+                cursorColor = GreenDeep
+            )
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = customerPhone,
+            onValueChange = { onPhoneChange(it.filter { c -> c.isDigit() || c == '+' || c == '-' || c == ' ' }.take(20)) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("No. WhatsApp (opsional)") },
+            placeholder = { Text("Contoh: 081234567890") },
+            singleLine = true,
+            shape = RoundedCornerShape(13.dp),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Green,
+                unfocusedBorderColor = Line,
+                focusedLabelColor = GreenDeep,
+                cursorColor = GreenDeep
+            )
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = customerEmail,
+            onValueChange = { onEmailChange(it.take(80)) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Email (opsional)") },
+            singleLine = true,
+            shape = RoundedCornerShape(13.dp),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Green,
+                unfocusedBorderColor = Line,
+                focusedLabelColor = GreenDeep,
+                cursorColor = GreenDeep
+            )
+        )
+    }
+}
+
+@Composable
 private fun PaymentOptionsContent(
     vm: DaunPOSViewModel,
     isTablet: Boolean = false,
@@ -732,7 +885,6 @@ private fun PaymentOptionsContent(
     val context = LocalContext.current
     val bluetooth by vm.bluetoothState.collectAsState()
     val staticQris by vm.staticQris.collectAsState()
-    val dynamicQrisConverter = remember { DynamicQrisConverter() }
     val qrisValidation = remember(staticQris) { QrisConverter.validateQris(staticQris) }
     val qrisReady = staticQris.isNotBlank() && qrisValidation.isValid && !QrisConverter.isDemoSample(staticQris)
     var showTutorialDialog by remember { mutableStateOf(false) }
@@ -987,24 +1139,6 @@ private fun PaymentOptionsContent(
                         QrisTutorialDialog(onDismiss = { showTutorialDialog = false })
                     }
                 } else {
-                    // QRIS dinamis: nominal transaksi ditanam ke payload (Tag 54) dan CRC dihitung ulang,
-                    // mengikuti teknik BITS-QRIS-Converter yang telah teruji sampai pembayaran.
-                    val totalAmount = total
-                    val qrisPayload = remember(staticQris, totalAmount) {
-                        runCatching {
-                            dynamicQrisConverter.generateDynamicQris(
-                                staticQris = staticQris,
-                                amount = totalAmount.toDouble()
-                            )
-                        }.getOrElse { QrisConverter.normalizeRawQris(staticQris) }
-                    }
-                    val merchantInfo = remember(qrisPayload) {
-                        QrisConverter.parseMerchantInfo(qrisPayload)
-                    }
-                    val qrBitmap = remember(qrisPayload) {
-                        runCatching { QrisConverter.generateQrBitmap(qrisPayload, 512) }.getOrNull()
-                    }
-
                     var qrisPrintedMessage by remember { mutableStateOf<String?>(null) }
 
                     Box(
@@ -1020,62 +1154,12 @@ private fun PaymentOptionsContent(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                merchantInfo.merchantName,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = Ink,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    "${merchantInfo.city} · ${merchantInfo.nmid.ifBlank { "NMID tidak terbaca" }}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = InkSoft
-                                )
-                            }
-
-                            // Real Scannable High-Res QR Code Image (Large & Prominent for Customers across the counter)
-                            Box(
-                                modifier = Modifier
-                                    .size(if (isTablet) 230.dp else 240.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(Color.White)
-                                    .border(1.dp, Line, RoundedCornerShape(18.dp))
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (qrBitmap != null) {
-                                    Image(
-                                        bitmap = qrBitmap.asImageBitmap(),
-                                        contentDescription = "QRIS Statis Merchant",
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    CircularProgressIndicator(color = Green, strokeWidth = 3.dp)
-                                }
-                            }
-
-                            // Nominal ditampilkan sebagai referensi; QRIS statis tidak mengunci nominal.
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(GreenSoft)
-                                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    "Total tagihan: " + formatRupiah(total),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = GreenDeep,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Text(
-                                "Setelah memindai QRIS, pelanggan harus memasukkan nominal tagihan ini secara manual pada aplikasi bank/e-wallet.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkSoft,
-                                textAlign = TextAlign.Center
+                            DynamicQrisPaymentCard(
+                                staticQris = staticQris,
+                                amount = total,
+                                amountLabel = "Total tagihan",
+                                isTablet = isTablet,
+                                showCardContainer = false
                             )
 
                             // Auto-Verifikasi Bank & E-Wallet Status Banner
@@ -1189,16 +1273,16 @@ private fun PaymentOptionsContent(
                                     fontSize = 13.sp
                                 )
                             }
-                        }
-                    }
 
-                    if (qrisPrintedMessage != null) {
-                        Text(
-                            qrisPrintedMessage!!,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (bluetooth.connected) GreenDeep else Danger,
-                            textAlign = TextAlign.Center
-                        )
+                            if (qrisPrintedMessage != null) {
+                                Text(
+                                    qrisPrintedMessage!!,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (bluetooth.connected) GreenDeep else Danger,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1486,7 +1570,7 @@ fun NotificationNoticeDialog(
         },
         title = {
             Text(
-                text = "Deteksi Notifikasi Pembayaran\n(Bukan Payment Gateway)",
+                text = "Peringatan Deteksi Pembayaran Otomatis",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -1496,12 +1580,12 @@ fun NotificationNoticeDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "DaunPOS membaca notifikasi Android dari aplikasi bank/e-wallet yang didukung dan memprosesnya secara lokal. Fitur ini bukan payment gateway dan tidak menjamin dana telah settle.",
+                    text = "DaunPOS membaca notifikasi dari aplikasi bank/e-wallet yang didukung. Jika mode konfirmasi otomatis diaktifkan, notifikasi yang memenuhi kriteria pencocokan dapat digunakan untuk mencatat pembayaran dan menampilkan struk. Proses ini didasarkan pada isi notifikasi perangkat, bukan koneksi atau konfirmasi langsung dari bank.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Ink
                 )
                 Text(
-                    text = "Notifikasi dapat terlambat, tidak muncul, atau tidak memuat nominal secara lengkap. Kasir wajib memeriksa mutasi pada aplikasi bank resmi sebelum menekan tombol konfirmasi.",
+                    text = "Notifikasi dapat terlambat, tidak muncul, terpotong, salah dikenali, atau memiliki nominal yang sama dengan transaksi lain. Akibatnya, pembayaran bisa salah ditandai lunas atau pembayaran yang sebenarnya masuk tidak terdeteksi.",
                     style = MaterialTheme.typography.bodySmall,
                     color = InkSoft
                 )
@@ -1509,16 +1593,22 @@ fun NotificationNoticeDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(GreenSoft)
+                        .background(Color(0xFFFFF4E5))
+                        .border(1.dp, Color(0xFFFFB74D), RoundedCornerShape(10.dp))
                         .padding(10.dp)
                 ) {
                     Text(
-                        text = "Jangan menyelesaikan transaksi hanya berdasarkan tangkapan layar atau bukti yang ditampilkan pelanggan. Jika notifikasi tidak terbaca, gunakan metode pembayaran lain yang dapat diverifikasi.",
+                        text = "Dengan mengaktifkan fitur ini, pemilik memahami dan menerima bahwa risiko kesalahan deteksi maupun pencatatan pembayaran ditanggung oleh pemilik usaha. Pemilik tetap bertanggung jawab memeriksa mutasi pada aplikasi bank resmi. Jika notifikasi tidak muncul, tidak cocok, atau Anda ragu, gunakan konfirmasi manual.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = GreenDeep,
+                        color = Ink,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
+                Text(
+                    text = "DaunPOS memproses notifikasi secara lokal dan bukan payment gateway. Akses notifikasi dapat dicabut kapan saja melalui Pengaturan Android.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = InkSoft
+                )
             }
         },
         confirmButton = {
@@ -1527,7 +1617,7 @@ fun NotificationNoticeDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = GreenDeep),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("Saya Mengerti & Buka Pengaturan", fontWeight = FontWeight.Bold)
+                Text("Saya Memahami Risiko & Buka Pengaturan", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

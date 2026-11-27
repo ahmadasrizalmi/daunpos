@@ -87,7 +87,7 @@ class CategorySalesReportTest {
         val rows = ReportAnalytics.salesByCategory(listOf(cancelled, noCategory))
 
         assertEquals(1, rows.size)
-        assertEquals("Lainnya", rows.first().category)
+        assertEquals("Tanpa kategori", rows.first().category)
         assertEquals(5000L, rows.first().amount)
     }
 }

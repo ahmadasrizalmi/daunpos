@@ -11,7 +11,12 @@ import java.util.Date
 import java.util.Locale
 
 object ServiceInvoicePdf {
-    fun create(context: Context, invoice: ServiceInvoice, store: StoreProfile): File {
+    fun create(
+        context: Context,
+        invoice: ServiceInvoice,
+        store: StoreProfile,
+        showBranding: Boolean = true
+    ): File {
         val file = File(context.cacheDir, "Invoice-Jasa-${invoice.id.replace(Regex("[^A-Za-z0-9_-]"), "_")}.pdf")
         val width = 595
         val height = 842
@@ -24,36 +29,42 @@ object ServiceInvoicePdf {
         val money = { value: Int -> formatRupiah(value) }
 
         val title = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.rgb(31, 92, 67)
-            textSize = 22f
+            color = PdfDesignTokens.GREEN_DEEP
+            textSize = 21f
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
         }
         val heading = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.rgb(25, 43, 34)
+            color = PdfDesignTokens.INK
             textSize = 12f
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
         }
         val body = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.rgb(45, 58, 50)
+            color = PdfDesignTokens.INK
             textSize = 10f
         }
         val small = Paint(body).apply {
-            color = android.graphics.Color.rgb(105, 119, 110)
+            color = PdfDesignTokens.INK_SOFT
             textSize = 8.5f
         }
         val bold = Paint(body).apply {
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
         }
-        val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.rgb(31, 92, 67)
+        val accent = PdfDesignTokens.brandGradientPaint(width.toFloat(), 8f)
+        val tableHeaderFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = PdfDesignTokens.GREEN_DEEP
             style = Paint.Style.FILL
         }
         val pale = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.rgb(239, 247, 241)
+            color = PdfDesignTokens.GREEN_SOFT
             style = Paint.Style.FILL
         }
+        val amberFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = PdfDesignTokens.AMBER_SOFT
+            style = Paint.Style.FILL
+        }
+        val amberText = Paint(heading).apply { color = PdfDesignTokens.AMBER }
         val rule = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.rgb(218, 228, 220)
+            color = PdfDesignTokens.LINE_SOFT
             strokeWidth = 1f
         }
 
@@ -68,19 +79,22 @@ object ServiceInvoicePdf {
             canvas = page!!.canvas
             canvas!!.drawColor(android.graphics.Color.WHITE)
             if (continuation) {
+                canvas!!.drawRect(0f, 0f, width.toFloat(), 5f, accent)
                 canvas!!.drawText("INVOICE JASA · LANJUTAN", margin.toFloat(), 44f, heading)
                 canvas!!.drawText(invoice.id, margin.toFloat(), 62f, small)
                 canvas!!.drawLine(margin.toFloat(), 76f, right.toFloat(), 76f, rule)
                 y = 100
             } else {
-                canvas!!.drawRect(0f, 0f, width.toFloat(), 7f, accent)
-                canvas!!.drawText(store.storeName.ifBlank { "DaunPOS" }, margin.toFloat(), 48f, title)
-                canvas!!.drawText(store.address.take(90), margin.toFloat(), 66f, small)
-                canvas!!.drawText(store.phoneNumber.take(50), margin.toFloat(), 81f, small)
-                canvas!!.drawText("INVOICE JASA", margin.toFloat(), 124f, heading)
-                canvas!!.drawText(invoice.id, margin.toFloat(), 150f, title)
-                canvas!!.drawText("Diterbitkan: ${dateTime.format(Date(invoice.createdAt))}", margin.toFloat(), 169f, small)
-                canvas!!.drawText("Status pengerjaan: ${invoice.workStatus.label}", margin.toFloat(), 181f, small)
+                canvas!!.drawRect(0f, 0f, width.toFloat(), 8f, accent)
+                PdfDesignTokens.drawStoreOrOfficialLogo(context, canvas!!, store.logoUri, margin.toFloat(), 26f, 40f)
+                val headerX = (margin + 50).toFloat()
+                canvas!!.drawText(store.storeName.ifBlank { "DaunPOS" }, headerX, 46f, title)
+                canvas!!.drawText(store.address.take(80), headerX, 62f, small)
+                canvas!!.drawText(store.phoneNumber.take(50), headerX, 76f, small)
+                canvas!!.drawText("INVOICE JASA", margin.toFloat(), 122f, heading)
+                canvas!!.drawText(invoice.id, margin.toFloat(), 148f, title)
+                canvas!!.drawText("Diterbitkan: ${dateTime.format(Date(invoice.createdAt))}", margin.toFloat(), 167f, small)
+                canvas!!.drawText("Status pengerjaan: ${invoice.workStatus.label}", margin.toFloat(), 180f, small)
                 canvas!!.drawLine(margin.toFloat(), 193f, right.toFloat(), 193f, rule)
                 y = 212
             }
@@ -89,7 +103,21 @@ object ServiceInvoicePdf {
         fun finishPage() {
             val c = canvas ?: return
             c.drawLine(margin.toFloat(), 808f, right.toFloat(), 808f, rule)
-            c.drawText("DaunPOS · Dokumen invoice jasa", margin.toFloat(), 825f, small)
+            if (showBranding) {
+                val brandPaint = Paint(small).apply {
+                    color = PdfDesignTokens.GREEN_DEEP
+                    isUnderlineText = true
+                    typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+                }
+                c.drawText(
+                    "${com.daunpos.app.data.entitlement.ReceiptBrandingPolicy.BRANDING_LINE} · ${com.daunpos.app.data.entitlement.ReceiptBrandingPolicy.BRANDING_DISPLAY_URL}",
+                    margin.toFloat(),
+                    825f,
+                    brandPaint
+                )
+            } else {
+                c.drawText("${store.storeName.ifBlank { "Invoice Jasa" }} · Dokumen invoice jasa", margin.toFloat(), 825f, small)
+            }
             val pageText = "Halaman $pageNumber"
             c.drawText(pageText, right - small.measureText(pageText), 825f, small)
             page?.let(document::finishPage)
@@ -106,15 +134,19 @@ object ServiceInvoicePdf {
 
         startPage(continuation = false)
         val c0 = canvas!!
-        c0.drawRoundRect(margin.toFloat(), y.toFloat(), right.toFloat(), (y + 72).toFloat(), 8f, 8f, pale)
+        val custHeight = if (invoice.customerEmail.isNotBlank()) 84 else 72
+        c0.drawRoundRect(margin.toFloat(), y.toFloat(), right.toFloat(), (y + custHeight).toFloat(), 8f, 8f, pale)
         c0.drawText("TAGIHAN KEPADA", (margin + 14).toFloat(), (y + 21).toFloat(), small)
         c0.drawText(invoice.customerName.take(64), (margin + 14).toFloat(), (y + 41).toFloat(), heading)
-        c0.drawText(invoice.customerPhone.ifBlank { "Nomor telepon tidak dicantumkan" }.take(64), (margin + 14).toFloat(), (y + 58).toFloat(), small)
-        y += 94
+        c0.drawText(invoice.customerPhone.ifBlank { "Nomor WhatsApp tidak dicantumkan" }.take(64), (margin + 14).toFloat(), (y + 58).toFloat(), small)
+        if (invoice.customerEmail.isNotBlank()) {
+            c0.drawText(invoice.customerEmail.take(64), (margin + 14).toFloat(), (y + 73).toFloat(), small)
+        }
+        y += custHeight + 22
 
         canvas!!.drawText("RINCIAN LAYANAN", margin.toFloat(), y.toFloat(), heading)
         y += 18
-        canvas!!.drawRoundRect(margin.toFloat(), y.toFloat(), right.toFloat(), (y + 22).toFloat(), 4f, 4f, accent)
+        canvas!!.drawRoundRect(margin.toFloat(), y.toFloat(), right.toFloat(), (y + 24).toFloat(), 6f, 6f, tableHeaderFill)
         canvas!!.drawText("Layanan", (margin + 8).toFloat(), (y + 15).toFloat(), Paint(body).apply { color = android.graphics.Color.WHITE; typeface = bold.typeface })
         val rightPaint = Paint(body).apply { color = android.graphics.Color.WHITE; textAlign = Paint.Align.RIGHT; typeface = bold.typeface }
         canvas!!.drawText("Jumlah", (right - 8).toFloat(), (y + 15).toFloat(), rightPaint)
@@ -145,11 +177,14 @@ object ServiceInvoicePdf {
         summaryRow("TOTAL INVOICE", money(invoice.total), strong = true)
         y += 8
         ensureSpace(76)
-        canvas!!.drawRoundRect(margin.toFloat(), y.toFloat(), right.toFloat(), (y + 62).toFloat(), 8f, 8f, pale)
-        canvas!!.drawText("TELAH DIBAYAR", (margin + 12).toFloat(), (y + 20).toFloat(), small)
-        canvas!!.drawText(money(invoice.paidAmount), (margin + 12).toFloat(), (y + 43).toFloat(), heading)
-        canvas!!.drawText("SISA TAGIHAN", (right - 190).toFloat(), (y + 20).toFloat(), small)
-        canvas!!.drawText(money(invoice.balance), (right - 190).toFloat(), (y + 43).toFloat(), heading)
+        val halfWidth = ((right - margin) - 12) / 2f
+        canvas!!.drawRoundRect(margin.toFloat(), y.toFloat(), margin + halfWidth, (y + 62).toFloat(), 10f, 10f, pale)
+        canvas!!.drawText("TELAH DIBAYAR", (margin + 14).toFloat(), (y + 21).toFloat(), small)
+        canvas!!.drawText(money(invoice.paidAmount), (margin + 14).toFloat(), (y + 44).toFloat(), title.apply { textSize = 15f })
+        val rightBoxLeft = margin + halfWidth + 12f
+        canvas!!.drawRoundRect(rightBoxLeft, y.toFloat(), right.toFloat(), (y + 62).toFloat(), 10f, 10f, if (invoice.balance > 0) amberFill else pale)
+        canvas!!.drawText("SISA TAGIHAN", rightBoxLeft + 14f, (y + 21).toFloat(), small)
+        canvas!!.drawText(money(invoice.balance), rightBoxLeft + 14f, (y + 44).toFloat(), if (invoice.balance > 0) amberText.apply { textSize = 15f } else title.apply { textSize = 15f })
         y += 80
 
         ensureSpace(50)
@@ -180,6 +215,17 @@ object ServiceInvoicePdf {
             FileOutputStream(file).use { document.writeTo(it) }
         } finally {
             document.close()
+        }
+        if (showBranding) {
+            PdfLinkAnnotator.annotateFile(
+                file = file,
+                pageHeight = height.toFloat(),
+                rectLeft = margin.toFloat() - 2f,
+                rectTopAndroid = 812f,
+                rectRight = (margin + 250).toFloat(),
+                rectBottomAndroid = 830f,
+                uri = com.daunpos.app.data.entitlement.ReceiptBrandingPolicy.BRANDING_URL
+            )
         }
         return file
     }

@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -58,6 +59,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daunpos.app.DaunPOSViewModel
 import com.daunpos.app.ui.components.DaunPOSLogoMark
+import com.daunpos.app.ui.components.LuxuryCard
+import com.daunpos.app.ui.theme.DaunHeaderSoftBrush
+import com.daunpos.app.ui.theme.LineSoft
 import com.daunpos.app.data.PinPolicy
 import com.daunpos.app.data.UserRole
 import com.daunpos.app.ui.theme.Bg
@@ -239,7 +243,7 @@ fun LoginScreen(
                     }
 
                     Text(
-                        "DaunPOS · Offline-first POS",
+                        "DaunPOS v${com.daunpos.app.BuildConfig.VERSION_NAME} · Offline-first POS",
                         style = MaterialTheme.typography.labelSmall,
                         color = InkSoft
                     )
@@ -270,7 +274,7 @@ fun LoginScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Bg)
+                .background(DaunHeaderSoftBrush)
                 .statusBarsPadding(),
             contentAlignment = Alignment.Center
         ) {
@@ -334,13 +338,23 @@ private fun PinKeypadContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        DaunPOSLogoMark(size = iconSize)
+        val logoFrameShape = RoundedCornerShape(24.dp)
+        Box(
+            modifier = Modifier
+                .shadow(10.dp, logoFrameShape, ambientColor = Color(0x362F7D32), spotColor = Color(0x362F7D32))
+                .clip(logoFrameShape)
+                .background(Color.White.copy(alpha = 0.85f))
+                .padding(8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            DaunPOSLogoMark(size = iconSize)
+        }
 
         Spacer(Modifier.height(spacerTop))
-        Text("DaunPOS", style = if (isTablet) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium, color = Ink)
+        Text("DaunPOS", style = if (isTablet) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium, color = GreenDeep, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(2.dp))
         Text(
-            text = "Masuk sebagai Pemilik",
+            text = "Masuk dengan PIN",
             style = MaterialTheme.typography.bodySmall,
             color = InkSoft,
             textAlign = TextAlign.Center
@@ -353,7 +367,7 @@ private fun PinKeypadContent(
             repeat(6) { i ->
                 Box(
                     modifier = Modifier
-                        .size(16.dp)
+                        .size(15.dp)
                         .clip(CircleShape)
                         .then(
                             if (i < pin.length) Modifier.background(GreenDeep)
@@ -374,50 +388,58 @@ private fun PinKeypadContent(
             )
         }
 
-        Spacer(Modifier.height(if (isTablet) 12.dp else 24.dp))
+        Spacer(Modifier.height(if (isTablet) 12.dp else 20.dp))
 
-        // Keypad
-        Column(verticalArrangement = Arrangement.spacedBy(spacingV)) {
-            listOf(
-                listOf("1", "2", "3"),
-                listOf("4", "5", "6"),
-                listOf("7", "8", "9"),
-                listOf("", "0", "del")
-            ).forEach { row ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(if (isTablet) 16.dp else 20.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    row.forEach { key ->
-                        when {
-                            key.isEmpty() -> Spacer(Modifier.size(keySize))
-                            key == "del" -> {
-                                Box(
-                                    modifier = Modifier
-                                        .size(keySize)
-                                        .clip(CircleShape)
-                                        .clickable { onDelete() },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Delete,
-                                        contentDescription = "Hapus",
-                                        tint = InkSoft,
-                                        modifier = Modifier.size(20.dp)
-                                    )
+        // Luxury Keypad Card
+        LuxuryCard(
+            cornerRadius = 24.dp,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(spacingV)) {
+                listOf(
+                    listOf("1", "2", "3"),
+                    listOf("4", "5", "6"),
+                    listOf("7", "8", "9"),
+                    listOf("", "0", "del")
+                ).forEach { row ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(if (isTablet) 12.dp else 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        row.forEach { key ->
+                            val keyShape = RoundedCornerShape(15.dp)
+                            when {
+                                key.isEmpty() -> Spacer(Modifier.size(keySize))
+                                key == "del" -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(keySize)
+                                            .clip(keyShape)
+                                            .background(Color.White)
+                                            .border(1.dp, LineSoft, keyShape)
+                                            .clickable { onDelete() },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Delete,
+                                            contentDescription = "Hapus",
+                                            tint = InkSoft,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
                                 }
-                            }
-                            else -> {
-                                Box(
-                                    modifier = Modifier
-                                        .size(keySize)
-                                        .clip(CircleShape)
-                                        .background(Color.White)
-                                        .border(1.dp, Line, CircleShape)
-                                        .clickable { onPressDigit(key) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(key, fontSize = if (isTablet) 20.sp else 24.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                else -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(keySize)
+                                            .clip(keyShape)
+                                            .background(Bg)
+                                            .border(1.dp, LineSoft, keyShape)
+                                            .clickable { onPressDigit(key) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(key, fontSize = if (isTablet) 20.sp else 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                                    }
                                 }
                             }
                         }
@@ -459,5 +481,10 @@ private fun PinKeypadContent(
         }
 
         Spacer(Modifier.height(14.dp))
+        Text(
+            text = "v${com.daunpos.app.BuildConfig.VERSION_NAME}",
+            style = MaterialTheme.typography.labelSmall,
+            color = InkSoft.copy(alpha = 0.6f)
+        )
     }
 }

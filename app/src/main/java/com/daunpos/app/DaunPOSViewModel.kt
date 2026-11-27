@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.daunpos.app.data.CartItem
 import com.daunpos.app.data.BankAccountSettings
 import com.daunpos.app.data.BusinessCategory
+import com.daunpos.app.data.BusinessWorkspace
 import com.daunpos.app.data.FinancialPolicy
 import com.daunpos.app.data.InventoryPolicy
 import com.daunpos.app.data.PaymentCompletionPolicy
@@ -40,6 +41,35 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
 
     private val app = application as DaunPOSApplication
     val repository = app.repository
+    val settingsStore = app.settingsStore
+
+    val businesses: StateFlow<List<BusinessWorkspace>> = repository.businesses
+    val activeBusinessId: StateFlow<String?> = repository.activeBusinessId
+    val universalNotifMode: StateFlow<Boolean> = settingsStore.universalNotifMode
+    val audioNotifEnabled: StateFlow<Boolean> = settingsStore.audioNotifEnabled
+    val fnbTrackStock: StateFlow<Boolean> = settingsStore.fnbTrackStock
+    val fnbBarcodeEnabled: StateFlow<Boolean> = settingsStore.fnbBarcodeEnabled
+    val barcodeFormat: StateFlow<com.daunpos.app.data.barcode.BarcodeFormatOption> = settingsStore.barcodeFormat
+    val barcodePrefix: StateFlow<String> = settingsStore.barcodePrefix
+    val onlineBarcodeLookupEnabled: StateFlow<Boolean> = settingsStore.onlineBarcodeLookupEnabled
+    val ownerLockConfig: StateFlow<com.daunpos.app.data.security.OwnerLockConfig> = settingsStore.ownerLockConfig
+
+    private val auditLogger = com.daunpos.app.data.security.ActivityAuditLogger(
+        java.io.File(application.filesDir, "audit")
+    )
+    private val _auditLogs = MutableStateFlow<List<com.daunpos.app.data.security.ActivityAuditEntry>>(emptyList())
+    val auditLogs: StateFlow<List<com.daunpos.app.data.security.ActivityAuditEntry>> = _auditLogs.asStateFlow()
+
+    private val offlineBarcodeCatalog = com.daunpos.app.data.barcode.OfflineBarcodeCatalog(
+        java.io.File(application.filesDir, "catalog")
+    )
+    private val barcodeLookupService = com.daunpos.app.data.barcode.BarcodeLookupService(offlineBarcodeCatalog)
+    private val _offlineCatalogStatus = MutableStateFlow(offlineBarcodeCatalog.currentStatus())
+    val offlineCatalogStatus: StateFlow<com.daunpos.app.data.barcode.OfflineCatalogStatus> = _offlineCatalogStatus.asStateFlow()
+    val whatsappTemplate: StateFlow<String> = settingsStore.whatsappTemplate
+    val fnbTables: StateFlow<List<String>> = settingsStore.fnbTables
+    val retailCustomerTiers: StateFlow<List<String>> = settingsStore.retailCustomerTiers
+    val promoRules: StateFlow<List<com.daunpos.app.data.PromoRule>> = settingsStore.promoRules
 
     val products: StateFlow<List<Product>> =
         repository.products.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -50,11 +80,20 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
     val serviceInvoices: StateFlow<List<ServiceInvoice>> =
         repository.serviceInvoices.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val receiptSettings: StateFlow<ReceiptSettings> = repository.receiptSettings
-    val staticQris: StateFlow<String> = repository.staticQris
-    val bankAccountSettings: StateFlow<BankAccountSettings> = repository.bankAccountSettings
-    val isOnboardingCompleted: StateFlow<Boolean> = repository.isOnboardingCompleted
-    val storeProfile: StateFlow<StoreProfile> = repository.storeProfile
+    val receiptSettings: StateFlow<ReceiptSettings> =
+        repository.receiptSettings.stateIn(viewModelScope, SharingStarted.Eagerly, ReceiptSettings())
+    val staticQris: StateFlow<String> =
+        repository.staticQris.stateIn(viewModelScope, SharingStarted.Eagerly, "")
+    val bankAccountSettings: StateFlow<BankAccountSettings> =
+        repository.bankAccountSettings.stateIn(viewModelScope, SharingStarted.Eagerly, BankAccountSettings())
+    val isOnboardingCompleted: StateFlow<Boolean> =
+        repository.isOnboardingCompleted.stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            repository.businesses.value.isNotEmpty()
+        )
+    val storeProfile: StateFlow<StoreProfile> =
+        repository.storeProfile.stateIn(viewModelScope, SharingStarted.Eagerly, StoreProfile())
     val staffList: StateFlow<List<StoreStaff>> =
         repository.staffList.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -119,8 +158,17 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
     val cartSubtotal: Int
         get() = _cart.value.sumOf { it.product.price.toLong() * it.quantity }
             .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    val promoEvaluation: com.daunpos.app.data.PromoEvaluationResult
+        get() = com.daunpos.app.data.PromoEngine.evaluate(
+            cart = _cart.value,
+            selectedTier = _selectedTable.value,
+            rules = promoRules.value
+        )
     val cartDiscount: Int
-        get() = FinancialPolicy.normalizeDiscount(_discount.value, cartSubtotal)
+        get() = FinancialPolicy.normalizeDiscount(
+            _discount.value + promoEvaluation.totalDiscount,
+            cartSubtotal
+        )
     val cartTax: Int
         get() = FinancialPolicy.calculateTax(
             subtotal = cartSubtotal,
@@ -130,6 +178,59 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
     val cartTotal: Int
         get() = (cartSubtotal.toLong() - cartDiscount.toLong() + cartTax.toLong())
             .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+
+    fun switchBusiness(id: String, onDone: () -> Unit = {}, onError: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            runCatching { repository.switchBusiness(id) }
+                .onSuccess { onDone() }
+                .onFailure { onError(it.message ?: "Bisnis gagal diganti.") }
+        }
+    }
+
+    fun createAdditionalBusiness(
+        name: String,
+        category: BusinessCategory,
+        address: String,
+        phone: String,
+        staticQris: String,
+        onDone: () -> Unit,
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            if (_currentUser.value?.role != UserRole.OWNER) {
+                onError("Hanya pemilik yang dapat menambahkan bisnis.")
+                return@launch
+            }
+            runCatching {
+                repository.createAdditionalBusiness(name, category, address, phone, staticQris)
+            }.onSuccess {
+                _cart.value = emptyList()
+                _discount.value = 0
+                _lastTransaction.value = null
+                _activeShift.value = repository.getActiveShift()
+                onDone()
+            }.onFailure {
+                onError(it.message ?: "Bisnis baru gagal dibuat.")
+            }
+        }
+    }
+
+    fun updateActiveBusinessProfile(
+        name: String,
+        category: BusinessCategory,
+        address: String,
+        phone: String,
+        staticQris: String,
+        onDone: () -> Unit,
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                repository.updateActiveBusinessProfile(name, category, address, phone, staticQris)
+            }.onSuccess { onDone() }
+                .onFailure { onError(it.message ?: "Profil bisnis gagal diperbarui.") }
+        }
+    }
 
     init {
         // Sinkronkan status koneksi printer ke pengaturan tersimpan.
@@ -158,12 +259,24 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
-        // Muat active shift
+        // Workspace switch must never carry a cart or an open-shift snapshot
+        // from the previous business into the next business.
         viewModelScope.launch {
-            _activeShift.value = repository.getActiveShift()
+            var lastBusinessId: String? = null
+            repository.activeBusinessId.collect { id ->
+                if (id != lastBusinessId) {
+                    lastBusinessId = id
+                    _cart.value = emptyList()
+                    _discount.value = 0
+                    _lastTransaction.value = null
+                    _activeShift.value = if (id == null) null else runCatching {
+                        repository.getActiveShift()
+                    }.getOrNull()
+                }
+            }
         }
 
-        // Sinkronkan default meja / tipe pelanggan / staf saat kategori berubah
+        // Sinkronkan konteks transaksi default sesuai kategori workspace.
         viewModelScope.launch {
             var lastCategory: BusinessCategory? = null
             repository.storeProfile.collect { profile ->
@@ -172,7 +285,7 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
                     _selectedTable.value = when (profile.businessCategory) {
                         BusinessCategory.FNB -> "Take Away"
                         BusinessCategory.RETAIL -> "Pelanggan Umum"
-                        BusinessCategory.SERVICE -> "Staf: Umum"
+                        BusinessCategory.SERVICE -> "Layanan"
                     }
                 }
             }
@@ -224,10 +337,11 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
     // ---------- Cart ----------
     fun addToCart(product: Product) {
         val category = storeProfile.value.businessCategory
+        val trackFnb = fnbTrackStock.value
         _cart.update { current ->
             val existing = current.find { it.product.id == product.id }
             val quantityInCart = existing?.quantity ?: 0
-            if (!InventoryPolicy.canSell(product, category, quantityInCart)) {
+            if (!InventoryPolicy.canSell(product, category, quantityInCart, trackFnb)) {
                 current
             } else if (existing != null) {
                 current.map {
@@ -242,10 +356,11 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
     fun increment(productId: String) {
         val product = products.value.find { it.id == productId } ?: return
         val category = storeProfile.value.businessCategory
+        val trackFnb = fnbTrackStock.value
         _cart.update { current ->
             current.map { item ->
                 if (item.product.id == productId &&
-                    InventoryPolicy.canSell(product, category, item.quantity)
+                    InventoryPolicy.canSell(product, category, item.quantity, trackFnb)
                 ) {
                     item.copy(quantity = item.quantity + 1)
                 } else {
@@ -317,20 +432,118 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun resolveProductBarcode(
+        code: String,
+        onResult: (com.daunpos.app.data.barcode.BarcodeScanResolution) -> Unit
+    ) {
+        val currentProducts = products.value
+        val onlineEnabled = onlineBarcodeLookupEnabled.value
+        viewModelScope.launch {
+            val resolution = withContext(Dispatchers.IO) {
+                barcodeLookupService.resolveForProductForm(
+                    rawBarcode = code,
+                    existingProducts = currentProducts,
+                    onlineLookupEnabled = onlineEnabled
+                )
+            }
+            onResult(resolution)
+        }
+    }
+
+    fun incrementProductStock(productId: String, delta: Int = 1) {
+        val existing = products.value.find { it.id == productId } ?: return
+        val updatedStock = (existing.stock + delta).coerceAtLeast(0)
+        viewModelScope.launch {
+            repository.upsertProduct(existing.copy(stock = updatedStock, available = true))
+        }
+    }
+
+    fun setOnlineBarcodeLookupEnabled(enabled: Boolean) = settingsStore.setOnlineBarcodeLookupEnabled(enabled)
+    fun setBarcodeFormat(format: com.daunpos.app.data.barcode.BarcodeFormatOption) = settingsStore.setBarcodeFormat(format)
+    fun setBarcodePrefix(prefix: String) = settingsStore.setBarcodePrefix(prefix)
+
+    fun generateNextBarcodeCode(): String =
+        com.daunpos.app.data.barcode.BarcodeGenerator.nextCode(
+            existingCodes = products.value.map { it.barcodeSku },
+            format = barcodeFormat.value,
+            prefix = barcodePrefix.value
+        )
+
+    fun assignGeneratedBarcode(product: Product): String {
+        val code = generateNextBarcodeCode()
+        viewModelScope.launch {
+            repository.upsertProduct(product.copy(barcodeSku = code))
+        }
+        return code
+    }
+
+    fun downloadOfflineBarcodeCatalog(
+        url: String = com.daunpos.app.data.barcode.OfflineBarcodeCatalog.DEFAULT_CATALOG_URL
+    ) {
+        if (_offlineCatalogStatus.value is com.daunpos.app.data.barcode.OfflineCatalogStatus.Downloading) return
+        _offlineCatalogStatus.value = com.daunpos.app.data.barcode.OfflineCatalogStatus.Downloading(5)
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    offlineBarcodeCatalog.downloadFromUrl(url) { pct ->
+                        _offlineCatalogStatus.value =
+                            com.daunpos.app.data.barcode.OfflineCatalogStatus.Downloading(pct)
+                    }
+                }
+            }
+            _offlineCatalogStatus.value = result.getOrElse { err ->
+                com.daunpos.app.data.barcode.OfflineCatalogStatus.Error(
+                    err.message?.takeIf { it.isNotBlank() }
+                        ?: "Gagal mengunduh katalog offline. Periksa koneksi internet Anda."
+                )
+            }
+        }
+    }
+
+    fun deleteOfflineBarcodeCatalog() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                offlineBarcodeCatalog.deleteOfflineCatalog()
+            }
+            _offlineCatalogStatus.value = offlineBarcodeCatalog.currentStatus()
+        }
+    }
+
     // ---------- Products ----------
     fun toggleProductAvailable(productId: String) {
-        val trackStock = InventoryPolicy.tracksStock(storeProfile.value.businessCategory)
+        val trackStock = InventoryPolicy.tracksStock(storeProfile.value.businessCategory, fnbTrackStock.value)
         viewModelScope.launch {
             repository.toggleProductAvailable(productId, trackStock)
         }
     }
 
     fun upsertProduct(product: Product) {
+        val prev = products.value.find { it.id == product.id }
         viewModelScope.launch { repository.upsertProduct(product) }
+        val detail = if (prev != null) {
+            "Harga: ${com.daunpos.app.data.formatRupiah(prev.price)} → ${com.daunpos.app.data.formatRupiah(product.price)} · Stok: ${prev.stock} → ${product.stock}"
+        } else {
+            "Produk baru · Harga: ${com.daunpos.app.data.formatRupiah(product.price)} · Stok: ${product.stock}"
+        }
+        recordAudit(
+            action = com.daunpos.app.data.security.AuditAction.PRODUCT_MODIFIED,
+            summary = if (prev != null) "Ubah produk: ${product.name}" else "Tambah produk: ${product.name}",
+            detail = detail,
+            amount = product.price
+        )
     }
 
     fun deleteProduct(productId: String) {
+        val prev = products.value.find { it.id == productId }
         viewModelScope.launch { repository.deleteProduct(productId) }
+        if (prev != null) {
+            recordAudit(
+                action = com.daunpos.app.data.security.AuditAction.PRODUCT_DELETED,
+                summary = "Hapus produk: ${prev.name}",
+                detail = "SKU: ${prev.barcodeSku.ifBlank { "-" }} · Stok terakhir: ${prev.stock}",
+                amount = prev.price
+            )
+        }
     }
 
     fun nextProductId(): String {
@@ -345,6 +558,9 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
         tableNumber: String = _selectedTable.value,
         verifiedPaymentEvent: Boolean = false,
         note: String = "",
+        customerName: String = "",
+        customerPhone: String = "",
+        customerEmail: String = "",
         onSuccess: (String) -> Unit,
         onError: (String) -> Unit
     ) {
@@ -356,10 +572,15 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
 
         val subtotal = cartSnapshot.sumOf { it.product.price.toLong() * it.quantity }
             .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        val discount = FinancialPolicy.normalizeDiscount(_discount.value, subtotal)
+        val promoEval = com.daunpos.app.data.PromoEngine.evaluate(cartSnapshot, tableNumber, promoRules.value)
+        val discount = FinancialPolicy.normalizeDiscount(_discount.value + promoEval.totalDiscount, subtotal)
         val tax = FinancialPolicy.calculateTax(subtotal, discount, receiptSettings.value.taxPercentage)
         val total = (subtotal.toLong() - discount.toLong() + tax.toLong())
             .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        val combinedNote = listOf(note.trim(), promoEval.bonusNotes.takeIf { it.isNotBlank() }?.let { "Bonus Promo: $it" })
+            .filterNotNull()
+            .filter { it.isNotBlank() }
+            .joinToString(" | ")
 
         if (!PaymentCompletionPolicy.canComplete(paymentMethod, total, cashReceived, verifiedPaymentEvent)) {
             onError(
@@ -402,15 +623,24 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
             cashReceived = if (paymentMethod == PaymentMethod.CASH) cashReceived else null,
             change = if (paymentMethod == PaymentMethod.CASH && cashReceived != null) cashReceived - total else null,
             status = PaymentCompletionPolicy.status(paymentMethod, total, cashReceived, verifiedPaymentEvent),
-            note = note,
-            tableNumber = tableNumber
+            note = combinedNote,
+            tableNumber = tableNumber,
+            customerName = customerName.trim(),
+            customerPhone = customerPhone.trim(),
+            customerEmail = customerEmail.trim()
         )
 
         viewModelScope.launch {
             try {
                 repository.insertTransaction(
                     tx,
-                    trackStock = InventoryPolicy.tracksStock(storeProfile.value.businessCategory)
+                    trackStock = InventoryPolicy.tracksStock(storeProfile.value.businessCategory, fnbTrackStock.value)
+                )
+                recordAudit(
+                    action = com.daunpos.app.data.security.AuditAction.SALE_COMPLETED,
+                    summary = "Transaksi ${tx.id} (${tx.paymentMethod.label})",
+                    detail = "${tx.items.sumOf { it.quantity }} item · ${tx.tableNumber}",
+                    amount = tx.total
                 )
                 _lastTransaction.value = tx
                 if (receiptSettings.value.autoPrint && bluetoothState.value.connected) {
@@ -428,13 +658,25 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
         _lastTransaction.value?.takeIf { it.id == id } ?: transactions.value.find { it.id == id }
 
     fun cancelTransaction(id: String) {
-        val restoreStock = InventoryPolicy.tracksStock(storeProfile.value.businessCategory)
+        val tx = transactions.value.find { it.id == id }
+        val restoreStock = InventoryPolicy.tracksStock(storeProfile.value.businessCategory, fnbTrackStock.value)
         viewModelScope.launch { repository.cancelTransaction(id, restoreStock) }
+        recordAudit(
+            action = com.daunpos.app.data.security.AuditAction.TRANSACTION_CANCELLED,
+            summary = "Pembatalan nota $id",
+            detail = if (tx != null) "Metode: ${tx.paymentMethod.label} · ${tx.items.sumOf { it.quantity }} item" else "Transaksi dibatalkan",
+            amount = tx?.total
+        )
     }
 
     fun createServiceInvoice(
         customerName: String,
         customerPhone: String,
+        customerEmail: String = "",
+        scheduledAt: Long? = null,
+        labelColorHex: Long = 0xFF2F7D32L,
+        labelName: String = "",
+        locationMapUrl: String = "",
         initialPaymentAmount: Int,
         paymentMethod: PaymentMethod?,
         cashReceived: Int?,
@@ -474,13 +716,18 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
             createdAt = System.currentTimeMillis(),
             customerName = customerName.trim(),
             customerPhone = customerPhone.trim(),
+            customerEmail = customerEmail.trim(),
             items = items,
             subtotal = subtotal,
             discount = discountAmount,
             tax = taxAmount,
             total = totalAmount,
             note = note.trim(),
-            workStatus = ServiceWorkStatus.WAITING
+            workStatus = ServiceWorkStatus.WAITING,
+            scheduledAt = scheduledAt,
+            labelColorHex = labelColorHex,
+            labelName = labelName.trim(),
+            locationMapUrl = locationMapUrl.trim()
         )
 
         viewModelScope.launch {
@@ -545,7 +792,14 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
 
     // ---------- QRIS Generator ----------
     fun updateStaticQris(raw: String) {
-        repository.updateStaticQris(raw)
+        viewModelScope.launch {
+            runCatching { repository.updateStaticQris(raw) }
+        }
+        recordAudit(
+            action = com.daunpos.app.data.security.AuditAction.PAYMENT_CONFIG_CHANGED,
+            summary = "Perubahan QRIS Merchant",
+            detail = if (raw.isBlank()) "QRIS dikosongkan" else "QRIS merchant diperbarui (${raw.length} karakter)"
+        )
     }
 
     fun printQrisBill(amount: Int) {
@@ -557,6 +811,12 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
         ) { "QRIS merchant asli belum valid. Periksa Pengaturan QRIS sebelum mencetak." }
 
         val invoiceId = repository.nextInvoiceNumber()
+        recordAudit(
+            action = com.daunpos.app.data.security.AuditAction.RECEIPT_PRINTED,
+            summary = "Cetak tagihan QRIS ($invoiceId) sebelum simpan transaksi",
+            detail = "Meja/Tujuan: ${selectedTable.value}",
+            amount = amount
+        )
         val data = ThermalPrinter.buildQrisBillBytes(
             invoiceId = invoiceId,
             tableNumber = selectedTable.value,
@@ -583,10 +843,22 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // ---------- Settings ----------
-    fun updateReceiptSettings(settings: ReceiptSettings) = repository.updateReceiptSettings(settings)
+    fun updateReceiptSettings(settings: ReceiptSettings) {
+        viewModelScope.launch {
+            runCatching { repository.updateReceiptSettings(settings) }
+        }
+    }
 
-    fun updateBankAccountSettings(settings: BankAccountSettings) =
-        repository.updateBankAccountSettings(settings)
+    fun updateBankAccountSettings(settings: BankAccountSettings) {
+        viewModelScope.launch {
+            runCatching { repository.updateBankAccountSettings(settings) }
+        }
+        recordAudit(
+            action = com.daunpos.app.data.security.AuditAction.PAYMENT_CONFIG_CHANGED,
+            summary = "Perubahan Rekening Bank",
+            detail = "${settings.bankName} · ${settings.accountNumber} (${settings.accountHolder})"
+        )
+    }
 
     // ---------- Printer ----------
     fun startBluetoothDiscovery() = printerManager.startDiscovery()
@@ -598,8 +870,105 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
     }
     fun disconnectPrinter() = printerManager.disconnect()
     fun clearPrinterError() = printerManager.clearError()
+    fun setUniversalNotifMode(enabled: Boolean) = settingsStore.setUniversalNotifMode(enabled)
+    fun setAudioNotifEnabled(enabled: Boolean) = settingsStore.setAudioNotifEnabled(enabled)
+    fun setFnbTrackStock(enabled: Boolean) = settingsStore.setFnbTrackStock(enabled)
+    fun setFnbBarcodeEnabled(enabled: Boolean) = settingsStore.setFnbBarcodeEnabled(enabled)
+    fun setWhatsappTemplate(template: String) = settingsStore.setWhatsappTemplate(template)
+    fun saveFnbTables(tables: List<String>) = settingsStore.saveFnbTables(tables)
+    fun saveRetailCustomerTiers(tiers: List<String>) = settingsStore.saveRetailCustomerTiers(tiers)
+    fun upsertPromoRule(rule: com.daunpos.app.data.PromoRule) {
+        val updated = promoRules.value.filterNot { it.id == rule.id } + rule
+        settingsStore.savePromoRules(updated)
+    }
+    fun deletePromoRule(ruleId: String) {
+        settingsStore.savePromoRules(promoRules.value.filterNot { it.id == ruleId })
+    }
+    fun togglePromoRule(ruleId: String, active: Boolean) {
+        settingsStore.savePromoRules(promoRules.value.map { if (it.id == ruleId) it.copy(isActive = active) else it })
+    }
+    fun updateStoreLogo(logoPath: String?) {
+        viewModelScope.launch { runCatching { repository.updateStoreLogo(logoPath) } }
+    }
+
     fun printReceipt(tx: Transaction) {
-        printerManager.print(ThermalPrinter.buildReceiptBytes(tx, receiptSettings.value))
+        recordAudit(
+            action = com.daunpos.app.data.security.AuditAction.RECEIPT_PRINTED,
+            summary = "Cetak struk thermal ${tx.id}",
+            detail = "Metode: ${tx.paymentMethod.label} · Status: ${tx.status}",
+            amount = tx.total
+        )
+        printerManager.print(
+            ThermalPrinter.buildReceiptBytes(
+                tx = tx,
+                settings = receiptSettings.value,
+                logoPath = storeProfile.value.logoUri
+            )
+        )
+    }
+
+    // ---------- Owner Security Lock & Anti-Fraud Audit Log ----------
+    fun refreshAuditLogs() {
+        val bid = activeBusinessId.value ?: "default"
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) { auditLogger.loadRecent(bid) }
+            _auditLogs.value = loaded
+        }
+    }
+
+    fun recordAudit(
+        action: com.daunpos.app.data.security.AuditAction,
+        summary: String,
+        detail: String = "",
+        amount: Int? = null
+    ) {
+        val bid = activeBusinessId.value ?: "default"
+        val entry = com.daunpos.app.data.security.ActivityAuditEntry(
+            action = action,
+            summary = summary,
+            detail = detail,
+            amount = amount
+        )
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { auditLogger.append(bid, entry) }
+            _auditLogs.value = listOf(entry) + _auditLogs.value.take(249)
+        }
+    }
+
+    fun saveOwnerLockConfig(config: com.daunpos.app.data.security.OwnerLockConfig, reason: String = "Pengaturan Kunci Pemilik diperbarui") {
+        settingsStore.saveOwnerLockConfig(config)
+        recordAudit(
+            action = com.daunpos.app.data.security.AuditAction.SECURITY_CONFIG_CHANGED,
+            summary = reason,
+            detail = "Status: ${if (config.enabled) "Aktif" else "Nonaktif"} · ${config.lockedAreas.size} area terkunci"
+        )
+    }
+
+    suspend fun verifyOwnerLockPin(pin: String, attemptedAreaLabel: String): Boolean {
+        val ok = withContext(Dispatchers.Default) { ownerLockConfig.value.verifyPin(pin) }
+        if (!ok) {
+            recordAudit(
+                action = com.daunpos.app.data.security.AuditAction.PIN_ACCESS_DENIED,
+                summary = "Percobaan salah PIN Pemilik pada $attemptedAreaLabel",
+                detail = "Akses ditolak otomatis"
+            )
+        }
+        return ok
+    }
+
+    fun printBarcodeLabelsThermal(
+        items: List<com.daunpos.app.data.barcode.BarcodeLabelItem>,
+        options: com.daunpos.app.data.barcode.BarcodeLabelOptions
+    ) {
+        val bytes = ThermalPrinter.buildBarcodeLabelBytes(
+            items = items,
+            storeName = storeProfile.value.storeName,
+            options = options,
+            paperWidthMm = receiptSettings.value.paperWidth
+        )
+        if (bytes.isNotEmpty()) {
+            printerManager.print(bytes)
+        }
     }
     fun testPrint() {
         printerManager.print(ThermalPrinter.buildTestPrintBytes(receiptSettings.value))

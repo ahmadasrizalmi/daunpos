@@ -21,6 +21,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.MiscellaneousServices
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
@@ -37,7 +40,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -84,8 +89,9 @@ fun StatusBadge(
 @Composable
 fun ProductThumbnail(
     product: Product,
+    modifier: Modifier = Modifier,
     height: Int = 104,
-    modifier: Modifier = Modifier
+    fallbackIcon: ImageVector? = null
 ) {
     Box(
         modifier = modifier
@@ -105,8 +111,15 @@ fun ProductThumbnail(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxWidth().height(height.dp)
             )
+        } else if (fallbackIcon != null) {
+            Icon(
+                imageVector = fallbackIcon,
+                contentDescription = null,
+                tint = GreenDeep,
+                modifier = Modifier.size((height * 0.42).dp)
+            )
         } else {
-            Text(text = product.emoji, fontSize = (height * 0.42).sp)
+            Icon(Icons.Filled.Image, contentDescription = null, tint = GreenDeep, modifier = Modifier.size((height * 0.42).dp))
         }
     }
 }
@@ -138,17 +151,23 @@ fun ProductMenuCard(
 ) {
     val outOfStock = !product.available || (trackStock && product.stock <= 0)
 
+    val cardShape = RoundedCornerShape(18.dp)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
+            .shadow(3.dp, cardShape, ambientColor = Color(0x14101828), spotColor = Color(0x12101828))
+            .clip(cardShape)
             .background(Color.White)
-            .border(1.dp, Line, RoundedCornerShape(18.dp))
+            .border(1.dp, Color(0xFFE8ECEF), cardShape)
             .clickable(enabled = !outOfStock, onClick = onClick)
             .padding(12.dp)
     ) {
         Column {
             Box {
-                ProductThumbnail(product = product, height = 104)
+                ProductThumbnail(
+                    product = product,
+                    height = 104,
+                    fallbackIcon = if (trackStock) null else Icons.Filled.MiscellaneousServices
+                )
                 if (outOfStock) {
                     Box(
                         modifier = Modifier
@@ -268,19 +287,19 @@ fun ProductMenuCard(
 
 @Composable
 fun EmptyState(
-    emoji: String,
     title: String,
     subtitle: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    icon: ImageVector = Icons.Filled.Search
 ) {
     Column(
         modifier = modifier.fillMaxWidth().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(text = emoji, fontSize = 44.sp)
-        Spacer(Modifier.height(12.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, color = Ink)
+        IconSquircle(icon = icon, size = 62.dp, iconSize = 28.dp, cornerRadius = 20.dp)
+        Spacer(Modifier.height(14.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Ink)
         Spacer(Modifier.height(4.dp))
         Text(
             subtitle,

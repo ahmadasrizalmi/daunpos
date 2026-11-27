@@ -3,6 +3,7 @@ package com.daunpos.app
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -14,6 +15,8 @@ import com.daunpos.app.ui.screens.BusinessCategoryScreen
 import com.daunpos.app.ui.screens.LoginScreen
 import com.daunpos.app.ui.screens.OnboardingSplashScreen
 import com.daunpos.app.ui.screens.PaymentScreen
+import com.daunpos.app.ui.screens.PricingScreen
+import com.daunpos.app.ui.screens.PricingViewModel
 import com.daunpos.app.ui.screens.ReceiptCustomizationScreen
 import com.daunpos.app.ui.screens.StoreSetupScreen
 import com.daunpos.app.ui.screens.SuccessScreen
@@ -74,6 +77,63 @@ fun DaunPOSApp(vm: DaunPOSViewModel) {
             )
         }
 
+        composable("business_category") {
+            BusinessCategoryScreen(
+                initialCategory = storeProfile.businessCategory,
+                onBack = { navController.popBackStack() },
+                onCategorySelected = { category ->
+                    navController.navigate("business_setup/${category.id}")
+                }
+            )
+        }
+
+        composable(
+            route = "business_setup/{categoryId}",
+            arguments = listOf(navArgument("categoryId") { type = NavType.StringType })
+        ) { entry ->
+            val category = BusinessCategory.fromId(entry.arguments?.getString("categoryId") ?: "FNB")
+            StoreSetupScreen(
+                vm = vm,
+                category = category,
+                isAdditionalBusiness = true,
+                onBack = { navController.popBackStack() },
+                onSetupCompleted = {
+                    navController.navigate("main") {
+                        popUpTo("main") { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable("edit_business_category") {
+            BusinessCategoryScreen(
+                initialCategory = storeProfile.businessCategory,
+                onBack = { navController.popBackStack() },
+                onCategorySelected = { category ->
+                    navController.navigate("edit_business_setup/${category.id}")
+                }
+            )
+        }
+
+        composable(
+            route = "edit_business_setup/{categoryId}",
+            arguments = listOf(navArgument("categoryId") { type = NavType.StringType })
+        ) { entry ->
+            val category = BusinessCategory.fromId(entry.arguments?.getString("categoryId") ?: "FNB")
+            StoreSetupScreen(
+                vm = vm,
+                category = category,
+                isEditingBusiness = true,
+                onBack = { navController.popBackStack() },
+                onChangeCategory = { navController.navigate("edit_business_category") },
+                onSetupCompleted = {
+                    navController.navigate("main") {
+                        popUpTo("main") { inclusive = true }
+                    }
+                }
+            )
+        }
+
         composable("login") {
             LoginScreen(
                 vm = vm,
@@ -83,7 +143,7 @@ fun DaunPOSApp(vm: DaunPOSViewModel) {
                     }
                 },
                 onSetupNewStore = {
-                    navController.navigate("onboarding_category")
+                    navController.navigate("business_category")
                 }
             )
         }
@@ -159,6 +219,64 @@ fun DaunPOSApp(vm: DaunPOSViewModel) {
 
         composable("receipt") {
             ReceiptCustomizationScreen(
+                vm = vm,
+                onBack = { navController.popBackStack() },
+                onOpenPricing = { navController.navigate(AppRoutes.PRICING) }
+            )
+        }
+
+        composable("wa_template") {
+            com.daunpos.app.ui.screens.WhatsAppTemplateScreen(
+                vm = vm,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable("tables_tiers") {
+            com.daunpos.app.ui.screens.TablesAndTiersScreen(
+                vm = vm,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable("promo_rules") {
+            com.daunpos.app.ui.screens.PromoManagementScreen(
+                vm = vm,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable("notif_audio") {
+            com.daunpos.app.ui.screens.NotifAudioSettingsScreen(
+                vm = vm,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(AppRoutes.PRICING) {
+            val pricingVm = remember { PricingViewModel() }
+            PricingScreen(
+                viewModel = pricingVm,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(AppRoutes.BARCODE_LABELS) {
+            com.daunpos.app.ui.screens.BarcodeLabelPrintScreen(
+                vm = vm,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(AppRoutes.OWNER_SECURITY) {
+            com.daunpos.app.ui.screens.OwnerSecuritySettingsScreen(
+                vm = vm,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(AppRoutes.AUDIT_LOG) {
+            com.daunpos.app.ui.screens.ActivityAuditLogScreen(
                 vm = vm,
                 onBack = { navController.popBackStack() }
             )

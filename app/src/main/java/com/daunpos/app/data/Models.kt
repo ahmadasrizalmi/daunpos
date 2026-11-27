@@ -15,13 +15,13 @@ enum class BusinessCategory(
 ) {
     FNB(
         id = "FNB",
-        title = "Kuliner & F&B",
+        title = "Kuliner (F&B)",
         subtitle = "Restoran, kafe, bakery, warung, angkringan",
-        description = "Kelola menu dan kategori, catat pesanan per meja atau takeaway, atur stok, pembayaran, dan cetak struk.",
-        features = listOf("Meja & Takeaway", "Stok Menu", "Pembayaran & Struk"),
+        description = "Kelola menu dan kategori, catat pesanan per meja atau takeaway, atur stok, opsi barcode untuk bakery/kemasan, pembayaran, dan cetak struk.",
+        features = listOf("Meja & Takeaway", "Stok Menu", "Opsional Barcode"),
         defaultTax = 0,
         itemLabel = "Menu",
-        defaultProductCategories = listOf("Kopi", "Non-Kopi", "Makanan Berat", "Snack", "Dessert", "Lainnya")
+        defaultProductCategories = emptyList()
     ),
     RETAIL(
         id = "RETAIL",
@@ -31,24 +31,17 @@ enum class BusinessCategory(
         features = listOf("SKU/Barcode", "Stok Barang", "Laporan Penjualan"),
         defaultTax = 0,
         itemLabel = "Barang",
-        defaultProductCategories = listOf(
-            "Sembako", "Makanan", "Minuman", "Kebutuhan Harian", "Rumah Tangga",
-            "Fashion", "Kecantikan", "Petshop", "Elektronik", "Perlengkapan Bayi",
-            "Alat Tulis", "Otomotif", "Aksesori", "Lainnya"
-        )
+        defaultProductCategories = emptyList()
     ),
     SERVICE(
         id = "SERVICE",
         title = "Jasa & Layanan",
-        subtitle = "Salon, barbershop, laundry, servis, studio foto",
+        subtitle = "Berbagai usaha berbasis layanan",
         description = "Kelola daftar layanan, terbitkan invoice pelanggan, atur DP dan pelunasan, pantau status pengerjaan, serta simpan catatan permintaan.",
         features = listOf("Invoice & DP", "Status Pengerjaan", "Pelunasan"),
         defaultTax = 0,
         itemLabel = "Layanan",
-        defaultProductCategories = listOf(
-            "Salon & Grooming", "Laundry", "Perbaikan", "Fotografi",
-            "Konsultasi", "Kursus", "Transportasi", "Perawatan", "Lainnya"
-        )
+        defaultProductCategories = emptyList()
     );
 
     companion object {
@@ -57,15 +50,26 @@ enum class BusinessCategory(
     }
 }
 
+data class BusinessWorkspace(
+    val id: String,
+    val storeName: String,
+    val businessCategory: BusinessCategory,
+    val createdAt: Long
+)
+
 data class StoreProfile(
+    val businessId: String = "",
     val storeName: String = "Nama Toko",
     val businessCategory: BusinessCategory = BusinessCategory.FNB,
     val address: String = "",
     val phoneNumber: String = "",
+    val logoUri: String? = null,
     val taxPercentage: Int = 0,
     val staticQris: String = "",
     val isMultiUserEnabled: Boolean = false,
-    val isOnboardingCompleted: Boolean = false
+    val isOnboardingCompleted: Boolean = false,
+    val bankAccountSettings: BankAccountSettings = BankAccountSettings(),
+    val receiptSettings: ReceiptSettings = ReceiptSettings()
 )
 
 data class BankAccountSettings(
@@ -130,7 +134,7 @@ data class OrderItem(
     val description: String = "",
     val durationMinutes: Int = 0,
     // Snapshot kategori produk saat checkout; kategori baru/edited tidak menggeser laporan historis.
-    val category: String = "Lainnya"
+    val category: String = ""
 ) {
     val total: Int get() = price * quantity
 }
@@ -154,7 +158,10 @@ data class Transaction(
     val change: Int? = null,
     val status: String = "SUKSES",
     val note: String = "",
-    val tableNumber: String = "Take Away"
+    val tableNumber: String = "Take Away",
+    val customerName: String = "",
+    val customerPhone: String = "",
+    val customerEmail: String = ""
 ) {
     val destinationLabel: String
         get() = when {
@@ -203,8 +210,6 @@ data class PrinterSettings(
     val scanType: String = "Bluetooth",
     val foundDevices: List<String> = emptyList()
 )
-
-val CATEGORIES = listOf("Semua", "Kopi", "Non-Kopi", "Makanan Berat", "Snack", "Dessert")
 
 enum class UserRole { KASIR, OWNER }
 

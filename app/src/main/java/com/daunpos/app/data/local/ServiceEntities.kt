@@ -11,13 +11,18 @@ data class ServiceOrderEntity(
     val createdAt: Long,
     val customerName: String,
     val customerPhone: String,
+    val customerEmail: String = "",
     val itemsJson: String,
     val subtotal: Int,
     val discount: Int,
     val tax: Int,
     val total: Int,
     val note: String,
-    val workStatus: String
+    val workStatus: String,
+    val scheduledAt: Long? = null,
+    val labelColorHex: Long = 0xFF2F7D32L,
+    val labelName: String = "",
+    val locationMapUrl: String = ""
 )
 
 @Entity(

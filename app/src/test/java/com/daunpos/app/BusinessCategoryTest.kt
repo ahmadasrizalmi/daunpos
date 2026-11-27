@@ -1,5 +1,6 @@
 package com.daunpos.app
 
+import com.daunpos.app.data.BarcodePolicy
 import com.daunpos.app.data.BusinessCategory
 import com.daunpos.app.data.StoreProfile
 import org.junit.Assert.assertEquals
@@ -24,16 +25,18 @@ class BusinessCategoryTest {
     @Test
     fun testCategoryProperties() {
         val fnb = BusinessCategory.FNB
+        assertEquals("Kuliner (F&B)", fnb.title)
         assertEquals(0, fnb.defaultTax)
         assertEquals("Menu", fnb.itemLabel)
-        assertTrue(fnb.defaultProductCategories.contains("Kopi"))
+        assertTrue(fnb.defaultProductCategories.isEmpty())
         assertTrue(fnb.features.contains("Meja & Takeaway"))
+        assertTrue(fnb.features.contains("Opsional Barcode"))
         assertFalse(fnb.features.any { it.contains("Split Bill", ignoreCase = true) })
 
         val retail = BusinessCategory.RETAIL
         assertEquals(0, retail.defaultTax)
         assertEquals("Barang", retail.itemLabel)
-        assertTrue(retail.defaultProductCategories.contains("Fashion"))
+        assertTrue(retail.defaultProductCategories.isEmpty())
         assertTrue(retail.features.contains("SKU/Barcode"))
         assertTrue(retail.features.contains("Stok Barang"))
         assertFalse(retail.features.any { it.contains("Cetak Label", ignoreCase = true) })
@@ -41,7 +44,7 @@ class BusinessCategoryTest {
         val service = BusinessCategory.SERVICE
         assertEquals(0, service.defaultTax)
         assertEquals("Layanan", service.itemLabel)
-        assertTrue(service.defaultProductCategories.contains("Perawatan"))
+        assertTrue(service.defaultProductCategories.isEmpty())
         assertTrue(service.features.contains("Invoice & DP"))
         assertTrue(service.features.contains("Status Pengerjaan"))
         assertTrue(service.features.contains("Pelunasan"))
@@ -65,5 +68,15 @@ class BusinessCategoryTest {
         assertEquals(BusinessCategory.SERVICE, profile.businessCategory)
         assertTrue(profile.isMultiUserEnabled)
         assertTrue(profile.isOnboardingCompleted)
+    }
+
+    @Test
+    fun testBarcodePolicyPerCategory() {
+        assertTrue(BarcodePolicy.isEnabled(BusinessCategory.RETAIL, fnbBarcodeEnabled = false))
+        assertTrue(BarcodePolicy.isEnabled(BusinessCategory.RETAIL, fnbBarcodeEnabled = true))
+        assertFalse(BarcodePolicy.isEnabled(BusinessCategory.FNB, fnbBarcodeEnabled = false))
+        assertTrue(BarcodePolicy.isEnabled(BusinessCategory.FNB, fnbBarcodeEnabled = true))
+        assertFalse(BarcodePolicy.isEnabled(BusinessCategory.SERVICE, fnbBarcodeEnabled = false))
+        assertFalse(BarcodePolicy.isEnabled(BusinessCategory.SERVICE, fnbBarcodeEnabled = true))
     }
 }

@@ -2,7 +2,6 @@ package com.daunpos.app.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,7 +53,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -73,7 +71,12 @@ import com.daunpos.app.data.formatDurationMinutes
 import com.daunpos.app.data.formatRupiah
 import com.daunpos.app.data.qris.QrisConverter
 import com.daunpos.app.ui.components.DaunPOSButton
+import com.daunpos.app.ui.components.DynamicQrisPaymentCard
+import com.daunpos.app.ui.components.IconSquircle
+import com.daunpos.app.ui.components.LuxuryCard
+import com.daunpos.app.ui.theme.Amber
 import com.daunpos.app.ui.theme.Bg
+import com.daunpos.app.ui.theme.DaunBrandGradientBrush
 import com.daunpos.app.ui.theme.Danger
 import com.daunpos.app.ui.theme.Green
 import com.daunpos.app.ui.theme.GreenDeep
@@ -81,6 +84,8 @@ import com.daunpos.app.ui.theme.GreenSoft
 import com.daunpos.app.ui.theme.Ink
 import com.daunpos.app.ui.theme.InkSoft
 import com.daunpos.app.ui.theme.Line
+import com.daunpos.app.ui.theme.LineSoft
+import com.daunpos.app.ui.theme.ReceiptFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -93,7 +98,9 @@ fun ServiceOrdersScreen(
     vm: DaunPOSViewModel,
     onOpenInvoice: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val invoices by vm.serviceInvoices.collectAsState()
+    var viewMode by remember { mutableStateOf("Daftar Invoice") }
     var filter by remember { mutableStateOf("Semua") }
     val visible = invoices.filter { invoice ->
         when (filter) {
@@ -106,33 +113,55 @@ fun ServiceOrdersScreen(
 
     Column(Modifier.fillMaxSize().background(Bg)) {
         Column(
-            Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("Invoice jasa", style = MaterialTheme.typography.headlineSmall, color = Ink, fontWeight = FontWeight.Bold)
-            Text("Kelola tagihan, pembayaran, dan status pengerjaan.", style = MaterialTheme.typography.bodySmall, color = InkSoft)
-            Spacer(Modifier.height(6.dp))
-            Row(
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Invoice & Jadwal Jasa", style = MaterialTheme.typography.headlineSmall, color = Ink, fontWeight = FontWeight.Bold)
+                Text("Kelola tagihan, jadwal kalender, warna klien & lokasi.", style = MaterialTheme.typography.bodySmall, color = InkSoft)
+            }
+            com.daunpos.app.ui.components.SegmentedGradientBar(
+                options = listOf("Daftar Invoice", "Kalender Jadwal"),
+                selected = viewMode,
+                onSelect = { viewMode = it }
+            )
+            if (viewMode == "Daftar Invoice") {
+                Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 listOf("Semua", "Belum lunas", "Dikerjakan", "Selesai").forEach { value ->
                     val selected = filter == value
                     Box(
-                        Modifier.clip(RoundedCornerShape(50)).background(if (selected) GreenDeep else Bg)
-                            .border(1.dp, if (selected) GreenDeep else Line, RoundedCornerShape(50))
-                            .clickable { filter = value }.padding(horizontal = 11.dp, vertical = 8.dp)
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .then(if (selected) Modifier.background(DaunBrandGradientBrush) else Modifier.background(Color.White).border(1.dp, LineSoft, RoundedCornerShape(50)))
+                            .clickable { filter = value }
+                            .padding(horizontal = 13.dp, vertical = 8.dp)
                     ) {
-                        Text(value, color = if (selected) Color.White else InkSoft, style = MaterialTheme.typography.labelSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                        Text(value, color = if (selected) Color.White else InkSoft, style = MaterialTheme.typography.labelSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold)
                     }
                 }
             }
+            }
         }
 
-        if (visible.isEmpty()) {
+        if (viewMode == "Kalender Jadwal") {
+            ServiceCalendarTabView(
+                invoices = invoices,
+                onOpenInvoice = onOpenInvoice,
+                onOpenMap = { url ->
+                    val target = if (url.startsWith("http://") || url.startsWith("https://")) url
+                    else "https://www.google.com/maps/search/?api=1&query=${android.net.Uri.encode(url)}"
+                    runCatching {
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(target)))
+                    }
+                }
+            )
+        } else if (visible.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Filled.Description, contentDescription = null, tint = GreenDeep, modifier = Modifier.size(42.dp))
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    IconSquircle(icon = Icons.Filled.Description, size = 62.dp, iconSize = 28.dp, cornerRadius = 20.dp)
                     Text(if (invoices.isEmpty()) "Belum ada invoice jasa" else "Tidak ada invoice pada filter ini", style = MaterialTheme.typography.titleMedium, color = Ink, fontWeight = FontWeight.Bold)
                     Text(
                         if (invoices.isEmpty()) "Pilih layanan di tab Kasir, lalu terbitkan invoice untuk pelanggan." else "Coba pilih filter yang lain.",
@@ -143,8 +172,8 @@ fun ServiceOrdersScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(visible, key = { it.id }) { invoice ->
                     InvoiceListCard(invoice = invoice, onClick = { onOpenInvoice(invoice.id) })
@@ -159,32 +188,36 @@ private fun InvoiceListCard(invoice: ServiceInvoice, onClick: () -> Unit) {
     val date = remember(invoice.createdAt) {
         SimpleDateFormat("dd MMM yyyy · HH:mm", Locale("id", "ID")).format(Date(invoice.createdAt))
     }
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White)
-            .border(1.dp, Line, RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(15.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+    LuxuryCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 18.dp,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        onClick = onClick
     ) {
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Text(invoice.id, style = MaterialTheme.typography.titleSmall, color = GreenDeep, fontWeight = FontWeight.Bold)
-                Text(invoice.customerName, style = MaterialTheme.typography.bodyLarge, color = Ink, fontWeight = FontWeight.SemiBold)
-                Text(date, style = MaterialTheme.typography.labelSmall, color = InkSoft)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text(invoice.id, fontFamily = ReceiptFontFamily, style = MaterialTheme.typography.labelLarge, color = GreenDeep, fontWeight = FontWeight.Bold)
+                    Text(invoice.customerName, style = MaterialTheme.typography.bodyLarge, color = Ink, fontWeight = FontWeight.Bold)
+                    Text(date, style = MaterialTheme.typography.labelSmall, color = InkSoft)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    StatusPill(invoice.paymentStatus, invoice.balance == 0)
+                    Spacer(Modifier.height(5.dp))
+                    StatusPill(invoice.workStatus.label, invoice.workStatus == ServiceWorkStatus.COMPLETED)
+                }
             }
-            Column(horizontalAlignment = Alignment.End) {
-                StatusPill(invoice.paymentStatus, invoice.balance == 0)
-                Spacer(Modifier.height(5.dp))
-                StatusPill(invoice.workStatus.label, invoice.workStatus == ServiceWorkStatus.COMPLETED)
-            }
-        }
-        Text(invoice.items.joinToString(" · ") { "${it.quantity} ${it.unitLabel} ${it.name}" }, style = MaterialTheme.typography.bodySmall, color = InkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column {
-                Text("Total invoice", style = MaterialTheme.typography.labelSmall, color = InkSoft)
-                Text(formatRupiah(invoice.total), style = MaterialTheme.typography.titleMedium, color = Ink, fontWeight = FontWeight.Bold)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text("Sisa tagihan", style = MaterialTheme.typography.labelSmall, color = InkSoft)
-                Text(formatRupiah(invoice.balance), style = MaterialTheme.typography.titleMedium, color = if (invoice.balance > 0) Danger else GreenDeep, fontWeight = FontWeight.Bold)
+            Text(invoice.items.joinToString(" · ") { "${it.quantity} ${it.unitLabel} ${it.name}" }, style = MaterialTheme.typography.bodySmall, color = InkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Text("Total invoice", style = MaterialTheme.typography.labelSmall, color = InkSoft)
+                    Text(formatRupiah(invoice.total), style = MaterialTheme.typography.titleMedium, color = Ink, fontWeight = FontWeight.ExtraBold)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("Sisa tagihan", style = MaterialTheme.typography.labelSmall, color = InkSoft)
+                    Text(formatRupiah(invoice.balance), style = MaterialTheme.typography.titleMedium, color = if (invoice.balance > 0) Amber else GreenDeep, fontWeight = FontWeight.ExtraBold)
+                }
             }
         }
     }
@@ -231,7 +264,7 @@ fun ServiceInvoiceScreen(
         databaseInvoice = runCatching { vm.getServiceInvoiceFromDatabase(invoiceId) }.getOrNull()
         loading = false
     }
-    val invoice = invoices.find { it.id == invoiceId } ?: databaseInvoice
+    val invoice = (invoices.find { it.id == invoiceId } ?: databaseInvoice)?.let { current -> current.copy(payments = current.payments.sortedWith(compareBy<ServicePayment> { it.paidAt }.thenBy { it.id })) }
 
     val savePdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf")
@@ -255,13 +288,23 @@ fun ServiceInvoiceScreen(
         scope.launch {
             runCatching {
                 val file = withContext(Dispatchers.IO) { ServiceInvoicePdf.create(context, current, store) }
-                val phone = current.customerPhone.filter { it.isDigit() } // wa.me butuh format digit tanpa '+'.
-                if (phone.length >= 9) {
-                    val message = "Halo ${current.customerName}, berikut invoice ${current.id} untuk layanan Anda. Total tagihan ${formatRupiah(current.total)}, sisa tagihan ${formatRupiah(current.balance)}. Terima kasih."
-                    Exporter.shareFileToWhatsApp(context, file, "application/pdf", message)
-                } else {
-                    Exporter.shareFile(context, file, "application/pdf")
-                }
+                val storeName = store.storeName.ifBlank { "Toko Kami" }
+                val customerLabel = current.customerName.trim().ifBlank { "Pelanggan" }
+                val activeTemplate = vm.whatsappTemplate.value.trim()
+                    .ifBlank { com.daunpos.app.data.SettingsStore.DEFAULT_WHATSAPP_TEMPLATE }
+                val message = activeTemplate
+                    .replace("{nama}", customerLabel, ignoreCase = true)
+                    .replace("{toko}", storeName, ignoreCase = true)
+                    .replace("{total}", formatRupiah(current.total), ignoreCase = true)
+                    .replace("{metode}", "Sisa: ${formatRupiah(current.balance)}", ignoreCase = true)
+                    .replace("{invoice}", current.id, ignoreCase = true)
+                Exporter.shareFileToWhatsApp(
+                    context = context,
+                    file = file,
+                    mimeType = "application/pdf",
+                    message = message,
+                    phoneNumber = current.customerPhone
+                )
             }.onFailure { feedback = it.message ?: "Invoice gagal dibagikan." }
         }
     }
@@ -272,7 +315,23 @@ fun ServiceInvoiceScreen(
                 val file = withContext(Dispatchers.IO) {
                     ServicePaymentReceiptPdf.create(context, current, payment, store)
                 }
-                Exporter.shareFile(context, file, "application/pdf")
+                val storeName = store.storeName.ifBlank { "Toko Kami" }
+                val customerLabel = current.customerName.trim().ifBlank { "Pelanggan" }
+                val activeTemplate = vm.whatsappTemplate.value.trim()
+                    .ifBlank { com.daunpos.app.data.SettingsStore.DEFAULT_WHATSAPP_TEMPLATE }
+                val message = activeTemplate
+                    .replace("{nama}", customerLabel, ignoreCase = true)
+                    .replace("{toko}", storeName, ignoreCase = true)
+                    .replace("{total}", formatRupiah(payment.amount), ignoreCase = true)
+                    .replace("{metode}", "${payment.kind.label} · ${payment.method.label}", ignoreCase = true)
+                    .replace("{invoice}", current.id, ignoreCase = true)
+                Exporter.shareFileToWhatsApp(
+                    context = context,
+                    file = file,
+                    mimeType = "application/pdf",
+                    message = message,
+                    phoneNumber = current.customerPhone
+                )
             }.onFailure { feedback = it.message ?: "Bukti pembayaran gagal dibuat." }
         }
     }
@@ -381,28 +440,18 @@ fun ServiceInvoiceScreen(
                         )
                     } else {
                         val amount = paymentAmount.toLongOrNull()?.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt()
-                        val payload = remember(staticQris, qrisReady) {
-                            if (qrisReady) QrisConverter.normalizeRawQris(staticQris) else null
-                        }
-                        val qrBitmap = remember(payload) { payload?.let { runCatching { QrisConverter.generateQrBitmap(it, 360) }.getOrNull() } }
-                        if (qrBitmap != null && amount != null) {
-                            Image(
-                                bitmap = qrBitmap.asImageBitmap(),
-                                contentDescription = "QRIS Statis Merchant",
-                                modifier = Modifier.size(170.dp).align(Alignment.CenterHorizontally)
-                            )
-                            Text("Nominal diterima: " + formatRupiah(amount), color = GreenDeep, fontWeight = FontWeight.Bold)
-                            Text(
-                                "Pelanggan memindai QRIS lalu memasukkan nominal tersebut secara manual.",
-                                color = InkSoft,
-                                style = MaterialTheme.typography.bodySmall
+                        if (qrisReady && amount != null) {
+                            DynamicQrisPaymentCard(
+                                staticQris = staticQris,
+                                amount = amount,
+                                amountLabel = "Nominal pembayaran"
                             )
                         } else {
                             val qrisMessage = when {
                                 QrisConverter.isDemoSample(staticQris) -> "QRIS demo hanya untuk pratinjau, bukan untuk menerima pembayaran."
                                 staticQris.isBlank() -> "Atur QRIS merchant asli di Pengaturan."
-                                amount == null -> "Masukkan nominal pembayaran yang valid."
-                                else -> "QRIS tidak valid: " + (qrisValidation.errors.firstOrNull() ?: "periksa checksum") + ". Unggah ulang QRIS merchant."
+                                !qrisReady -> "QRIS tidak valid: " + (qrisValidation.errors.firstOrNull() ?: "periksa checksum") + ". Unggah ulang QRIS merchant."
+                                else -> "Masukkan nominal pembayaran yang valid."
                             }
                             Text(qrisMessage, color = Danger, style = MaterialTheme.typography.bodySmall)
                         }
@@ -504,6 +553,7 @@ fun ServiceInvoiceScreen(
                 Text("DITAGIHKAN KEPADA", style = MaterialTheme.typography.labelSmall, color = InkSoft)
                 Text(invoice.customerName, style = MaterialTheme.typography.titleMedium, color = Ink, fontWeight = FontWeight.Bold)
                 if (invoice.customerPhone.isNotBlank()) Text(invoice.customerPhone, color = InkSoft, style = MaterialTheme.typography.bodySmall)
+                if (invoice.customerEmail.isNotBlank()) Text(invoice.customerEmail, color = InkSoft, style = MaterialTheme.typography.bodySmall)
             }
 
             Column(
@@ -636,5 +686,210 @@ private fun InvoiceMoneyRow(label: String, amount: Int, strong: Boolean = false)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, color = if (strong) Ink else InkSoft, style = MaterialTheme.typography.bodySmall, fontWeight = if (strong) FontWeight.Bold else FontWeight.Normal)
         Text(formatRupiah(amount), color = if (strong) GreenDeep else Ink, style = MaterialTheme.typography.bodySmall, fontWeight = if (strong) FontWeight.Bold else FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun ServiceCalendarTabView(
+    invoices: List<ServiceInvoice>,
+    onOpenInvoice: (String) -> Unit,
+    onOpenMap: (String) -> Unit
+) {
+    val today = remember { java.util.Calendar.getInstance() }
+    var displayYear by remember { mutableStateOf(today.get(java.util.Calendar.YEAR)) }
+    var displayMonth by remember { mutableStateOf(today.get(java.util.Calendar.MONTH)) }
+    var selectedDay by remember { mutableStateOf(today.get(java.util.Calendar.DAY_OF_MONTH)) }
+
+    val monthTitle = remember(displayYear, displayMonth) {
+        val cal = java.util.Calendar.getInstance().apply { set(displayYear, displayMonth, 1) }
+        SimpleDateFormat("MMMM yyyy", Locale("id", "ID")).format(cal.time)
+    }
+
+    val invoicesByDay = remember(invoices, displayYear, displayMonth) {
+        val map = mutableMapOf<Int, MutableList<ServiceInvoice>>()
+        invoices.forEach { inv ->
+            val ts = inv.scheduledAt ?: inv.createdAt
+            val cal = java.util.Calendar.getInstance().apply { timeInMillis = ts }
+            if (cal.get(java.util.Calendar.YEAR) == displayYear && cal.get(java.util.Calendar.MONTH) == displayMonth) {
+                val d = cal.get(java.util.Calendar.DAY_OF_MONTH)
+                map.getOrPut(d) { mutableListOf() }.add(inv)
+            }
+        }
+        map
+    }
+
+    val firstDayOfMonth = remember(displayYear, displayMonth) {
+        val cal = java.util.Calendar.getInstance().apply { set(displayYear, displayMonth, 1) }
+        (cal.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
+    }
+    val daysInMonth = remember(displayYear, displayMonth) {
+        java.util.Calendar.getInstance().apply { set(displayYear, displayMonth, 1) }
+            .getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
+    }
+    val agendaForSelectedDay = invoicesByDay[selectedDay].orEmpty()
+        .sortedBy { it.scheduledAt ?: it.createdAt }
+    val timeFmt = remember { SimpleDateFormat("HH:mm", Locale("id", "ID")) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            LuxuryCard(modifier = Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(GreenSoft)
+                            .clickable {
+                                if (displayMonth == 0) { displayMonth = 11; displayYear -= 1 } else displayMonth -= 1
+                                selectedDay = 1
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) { Text("‹", color = GreenDeep, fontWeight = FontWeight.ExtraBold) }
+
+                    Text(monthTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = Ink)
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(GreenSoft)
+                            .clickable {
+                                if (displayMonth == 11) { displayMonth = 0; displayYear += 1 } else displayMonth += 1
+                                selectedDay = 1
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) { Text("›", color = GreenDeep, fontWeight = FontWeight.ExtraBold) }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min").forEach { dow ->
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            Text(dow, style = MaterialTheme.typography.labelSmall, color = InkSoft, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                val totalCells = firstDayOfMonth + daysInMonth
+                val rows = (totalCells + 6) / 7
+                for (r in 0 until rows) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                        for (c in 0 until 7) {
+                            val cellIndex = r * 7 + c
+                            val dayNum = cellIndex - firstDayOfMonth + 1
+                            if (dayNum in 1..daysInMonth) {
+                                val isSelected = dayNum == selectedDay
+                                val dayEvents = invoicesByDay[dayNum].orEmpty()
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .then(if (isSelected) Modifier.background(DaunBrandGradientBrush) else Modifier)
+                                        .clickable { selectedDay = dayNum }
+                                        .padding(vertical = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = dayNum.toString(),
+                                        color = if (isSelected) Color.White else Ink,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = if (isSelected || dayEvents.isNotEmpty()) FontWeight.ExtraBold else FontWeight.Medium
+                                    )
+                                    Spacer(Modifier.height(3.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        dayEvents.take(3).forEach { ev ->
+                                            val dotColor = if (isSelected) Color.White else Color(ev.labelColorHex)
+                                            Box(Modifier.size(5.dp).clip(RoundedCornerShape(50)).background(dotColor))
+                                        }
+                                    }
+                                }
+                            } else {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                "Agenda $selectedDay $monthTitle (${agendaForSelectedDay.size} jadwal)",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = Ink
+            )
+        }
+
+        if (agendaForSelectedDay.isEmpty()) {
+            item {
+                LuxuryCard(modifier = Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp)) {
+                    Text("Tidak ada jadwal layanan pada tanggal ini.", style = MaterialTheme.typography.bodySmall, color = InkSoft)
+                }
+            }
+        } else {
+            items(agendaForSelectedDay, key = { it.id }) { inv ->
+                val tagColor = Color(inv.labelColorHex)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White)
+                        .border(1.dp, LineSoft, RoundedCornerShape(16.dp))
+                        .clickable { onOpenInvoice(inv.id) }
+                ) {
+                    Box(Modifier.width(5.dp).height(92.dp).background(tagColor))
+                    Column(Modifier.weight(1f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "${timeFmt.format(Date(inv.scheduledAt ?: inv.createdAt))} · ${inv.customerName}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (inv.labelName.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(tagColor.copy(alpha = 0.14f))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(inv.labelName, style = MaterialTheme.typography.labelSmall, color = tagColor, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        Text(
+                            "${inv.items.firstOrNull()?.name ?: "Layanan"} · Total ${formatRupiah(inv.total)}" +
+                                if (inv.balance > 0) " (Sisa ${formatRupiah(inv.balance)})" else " (Lunas)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkSoft,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (inv.locationMapUrl.isNotBlank()) {
+                            Text(
+                                "Buka Google Maps ›",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = GreenDeep,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable { onOpenMap(inv.locationMapUrl) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -34,6 +34,7 @@ data class ServiceInvoice(
     val createdAt: Long,
     val customerName: String,
     val customerPhone: String = "",
+    val customerEmail: String = "",
     val items: List<OrderItem>,
     val subtotal: Int,
     val discount: Int = 0,
@@ -41,7 +42,11 @@ data class ServiceInvoice(
     val total: Int,
     val note: String = "",
     val workStatus: ServiceWorkStatus = ServiceWorkStatus.WAITING,
-    val payments: List<ServicePayment> = emptyList()
+    val payments: List<ServicePayment> = emptyList(),
+    val scheduledAt: Long? = null,
+    val labelColorHex: Long = 0xFF2F7D32L,
+    val labelName: String = "",
+    val locationMapUrl: String = ""
 ) {
     val paidAmount: Int get() = payments.sumOf { it.amount.toLong() }
         .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
