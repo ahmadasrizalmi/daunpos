@@ -1,4 +1,4 @@
-﻿name = "asridigital-delivery"
+name = "asridigital-delivery"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 account_id = "6c18d33071f75f4fa94fc308a1fd4bd8"
@@ -18,7 +18,7 @@ MAIL_FROM_NAME = "Asri Digital"
 #   npx wrangler secret put WA_ACCESS_TOKEN
 WA_PHONE_NUMBER_ID = "1401487333058938"   # +62 858-0412-2202 (Asri Digital)
 WA_BUSINESS_ACCOUNT_ID = "2066903433874729"
-WA_TEMPLATE_NAME = "kirim_file_pesanan"
+WA_TEMPLATE_NAME = "brosur_pameran,kirim_file_pesanan"
 WA_TEMPLATE_IMAGE = "kirim_gambar_pesanan"
 WA_TEMPLATE_SERVICE = "hasil_jasa_link"
 WA_TEMPLATE_LANG = "id"

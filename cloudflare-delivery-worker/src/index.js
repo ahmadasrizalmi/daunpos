@@ -548,14 +548,20 @@ async function waSendFile(env, origin, cfg, { to, fileUrl, fileName, templates, 
     throw new Error("Gambar lebih dari 5 MB (batas gambar WhatsApp). Kecilkan ukuran foto");
   }
   const mediaId = await waUploadMedia(cfg, { bytes: file.bytes, type: media.type, name });
-  return waSendMediaTemplate(cfg, {
-    to,
-    template: media.kind === "image" ? templates.image : templates.document,
-    kind: media.kind,
-    mediaId,
-    fileName: name,
-    bodyTexts
-  });
+  // Daftar template dicoba berurutan: template pertama yang sudah disetujui Meta yang dipakai.
+  const list = String(media.kind === "image" ? templates.image : templates.document)
+    .split(",").map((s) => s.trim()).filter(Boolean);
+  let lastErr;
+  for (const template of list) {
+    try {
+      return await waSendMediaTemplate(cfg, { to, template, kind: media.kind, mediaId, fileName: name, bodyTexts });
+    } catch (err) {
+      lastErr = err;
+      // 132001 = template tidak ada / belum disetujui untuk bahasa ini; coba template berikutnya.
+      if (!/132001|132000|does not exist|not approved/i.test(String(err.message))) throw err;
+    }
+  }
+  throw lastErr || new Error("Tidak ada template WhatsApp yang tersedia");
 }
 
 function fileLabel(fileName, fallback) {
