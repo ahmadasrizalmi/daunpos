@@ -106,7 +106,7 @@ import com.daunpos.app.ui.theme.InkSoft
 import com.daunpos.app.ui.theme.Line
 import com.daunpos.app.ui.theme.LineSoft
 import com.daunpos.app.ui.theme.Mint
-import com.daunpos.app.ui.theme.isTablet
+import com.daunpos.app.ui.theme.isExpandedTablet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -122,7 +122,7 @@ fun POSScreen(
 ) {
     val config = LocalConfiguration.current
     val context = LocalContext.current
-    val isTablet = config.isTablet
+    val isExpanded = config.isExpandedTablet
     val compactPhone = config.screenWidthDp <= 360
     val uiPrefs = remember(context) { context.getSharedPreferences("daunpos_ui_prefs", android.content.Context.MODE_PRIVATE) }
     var isListMode by remember { mutableStateOf(uiPrefs.getBoolean("pos_list_mode", false)) }
@@ -197,38 +197,75 @@ fun POSScreen(
         }
     }
 
-    if (isTablet) {
-        // Tablet Dual-Pane Split Layout (1024px design)
+    val cartQtyByProduct = remember(cart) { cart.associate { it.product.id to it.quantity } }
+
+    if (isExpanded) {
+        // Tablet Landscape Dual-Pane Split Layout (>= 840dp)
         Row(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Bg)
         ) {
-            // Left Pane: Search + Barcode Scanner (if Retail) + Categories + 4-Column Grid Menu
+            // Left Pane: Search + Toggle Grid/List + Barcode Scanner + Categories + Product Grid/List
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
                     .padding(16.dp)
             ) {
-                // Search bar
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = {
-                        Text(if (barcodeEnabled) "Cari ${category.itemLabel.lowercase()} atau ketik SKU…" else "Cari ${category.itemLabel.lowercase()}…")
-                    },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = InkSoft) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White,
-                        focusedBorderColor = Green,
-                        unfocusedBorderColor = Line
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                // Search bar + View Mode Toggle + Optional Camera Barcode Scanner
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = {
+                            Text(if (barcodeEnabled) "Cari ${category.itemLabel.lowercase()} atau ketik SKU…" else "Cari ${category.itemLabel.lowercase()}…")
+                        },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = InkSoft) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White,
+                            focusedBorderColor = Green,
+                            unfocusedBorderColor = Line
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (barcodeEnabled) {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(GreenSoft)
+                                .border(1.dp, Mint, RoundedCornerShape(14.dp))
+                                .clickable { showCameraScanner = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan Barcode Kamera", tint = GreenDeep, modifier = Modifier.size(22.dp))
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White)
+                            .border(1.dp, Line, RoundedCornerShape(14.dp))
+                            .clickable { toggleViewMode() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isListMode) Icons.Filled.GridView else Icons.AutoMirrored.Filled.ViewList,
+                            contentDescription = if (isListMode) "Tampilan Grid" else "Tampilan List",
+                            tint = GreenDeep,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
 
                 // Barcode Mode (Retail or F&B with barcode enabled): Barcode Quick Input Bar
                 if (barcodeEnabled) {
@@ -271,23 +308,62 @@ fun POSScreen(
 
                 Spacer(Modifier.height(14.dp))
 
-                // Product grid 4 columns
+                // Product grid / list with full parity with Phone mode (uses trackStock & shows qty badge)
                 if (filtered.isEmpty()) {
                     EmptyState("Katalog kosong", "Tidak ada item yang sesuai kriteria pencarian.")
+                } else if (isListMode) {
+                    LazyColumn(
+                        contentPadding = PaddingValues(bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(filtered, key = { it.id }) { product ->
+                            val qty = cartQtyByProduct[product.id] ?: 0
+                            POSCompactListRow(
+                                product = product,
+                                cartQty = qty,
+                                trackStock = trackStock,
+                                onAdd = { vm.addToCart(product) },
+                                onDecrease = { vm.decrement(product.id) }
+                            )
+                        }
+                    }
                 } else {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 130.dp),
+                        columns = GridCells.Adaptive(minSize = 172.dp),
                         contentPadding = PaddingValues(bottom = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(filtered, key = { it.id }) { product ->
-                            ProductMenuCard(
-                                product = product,
-                                onClick = { vm.addToCart(product) },
-                                trackStock = !isService
-                            )
+                            val qty = cartQtyByProduct[product.id] ?: 0
+                            Box {
+                                ProductMenuCard(
+                                    product = product,
+                                    onClick = { vm.addToCart(product) },
+                                    trackStock = trackStock
+                                )
+                                if (qty > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(8.dp)
+                                            .size(24.dp)
+                                            .shadow(3.dp, CircleShape)
+                                            .clip(CircleShape)
+                                            .background(GreenDeep),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = qty.toString(),
+                                            color = Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -650,7 +726,7 @@ fun POSScreen(
                     }
                 } else {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 140.dp),
+                        columns = GridCells.Adaptive(minSize = 155.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),

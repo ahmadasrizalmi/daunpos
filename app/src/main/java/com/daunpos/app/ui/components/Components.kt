@@ -256,16 +256,19 @@ fun ProductMenuCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     "${formatRupiah(product.price)} / ${product.unitLabel}",
                     style = MaterialTheme.typography.titleSmall,
                     color = GreenDeep,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
 
-                // Plus button matching DaunPOS.pen (26x26 with green-soft background and green-deep plus)
+                // Plus button matching DaunPOS.pen (28x28 with green-soft background and green-deep plus)
                 Box(
                     modifier = Modifier
                         .size(28.dp)

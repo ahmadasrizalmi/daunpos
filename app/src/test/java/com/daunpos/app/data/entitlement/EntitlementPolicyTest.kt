@@ -116,7 +116,7 @@ class EntitlementPolicyTest {
             listOf(grant(EntitlementProduct.LIFETIME), grant(EntitlementProduct.ADDITIONAL_BUSINESS_SLOT_MONTHLY)),
             true
         )
-        assertEquals(1, EntitlementResolver.resolve(lifetime, now).maxWorkspaces)
+        assertEquals(3, EntitlementResolver.resolve(lifetime, now).maxWorkspaces)
     }
 
     @Test fun corePosAlwaysAvailableButPremiumGatesFollowPlan() {

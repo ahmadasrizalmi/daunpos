@@ -8,7 +8,7 @@ enum class DaunPosPlan(val includedWorkspaceCount: Int) {
     FREE(1),
     PLUS(1),
     PRO(3),
-    LIFETIME(1)
+    LIFETIME(3)
 }
 
 /** Product identifiers are domain keys; Play Console IDs are configured later. */
@@ -21,7 +21,9 @@ enum class EntitlementProduct {
     REMOVE_BRANDING_MONTHLY,
     REMOVE_BRANDING_YEARLY,
     ADDITIONAL_BUSINESS_SLOT_MONTHLY,
-    ADDITIONAL_BUSINESS_SLOT_YEARLY
+    ADDITIONAL_BUSINESS_SLOT_YEARLY,
+    WHATSAPP_AUTOSEND_MONTHLY,
+    WHATSAPP_AUTOSEND_YEARLY
 }
 
 /**
@@ -74,7 +76,9 @@ data class EffectiveEntitlements(
     val plan: DaunPosPlan = DaunPosPlan.FREE,
     val additionalBusinessSlots: Int = 0,
     val removeBrandingEnabled: Boolean = false,
-    val hasLifetimeLicense: Boolean = false
+    val hasLifetimeLicense: Boolean = false,
+    /** Add-on kirim otomatis WhatsApp via server DaunPOS (API resmi Meta). BYOK server sendiri tetap gratis. */
+    val whatsAppAutoSendEnabled: Boolean = false
 ) {
     val maxWorkspaces: Int
         get() = plan.includedWorkspaceCount +

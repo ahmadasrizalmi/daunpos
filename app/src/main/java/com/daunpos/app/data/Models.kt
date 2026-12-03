@@ -103,7 +103,11 @@ data class Product(
     val colorHex: Long = 0xFFE7F4EA,
     val imageUrl: String? = null,
     val description: String = "",
-    val unitLabel: String = "unit"
+    val unitLabel: String = "unit",
+    // Produk digital: file (brosur/PDF/e-book/APK) dikirim otomatis ke pelanggan via email/WhatsApp saat lunas.
+    val isDigital: Boolean = false,
+    val digitalFileUrl: String = "",
+    val digitalFileName: String = ""
 )
 
 data class CartItem(

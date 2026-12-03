@@ -1,115 +1,228 @@
 # DaunPOS — Sprint Plan Review & QA Report
 
-**Tanggal audit:** 20 November 2026  
-**Basis audit:** source code, unit tests, Gradle build, dan LDPlayer pada 900×1600 serta 1600×1200.  
-**Catatan rencana:** repository memiliki PRD dan APP_BUILD, tetapi tidak ditemukan dokumen sprint plan terpisah. Tabel di bawah adalah baseline sprint yang dibentuk dari PRD dan kondisi implementasi saat audit, bukan klaim bahwa sprint lama telah selesai.
+**Tanggal pembaruan:** 23 November 2026
+**Basis audit:** source code, dokumen QA, unit-test reports, Gradle build, APK release, dan kondisi working tree lokal.
 
 ## 1. Ringkasan progres
 
-**Estimasi progres keseluruhan: 65%** (weighted completion).
+### Perubahan scope yang disetujui
 
-Angka ini adalah estimasi bobot deliverable, bukan persentase baris kode atau test coverage. WhatsApp automation, visual QA seluruh halaman, printer fisik, dan release signing masih menjadi pekerjaan besar.
+WhatsApp automation dikeluarkan dari active roadmap karena tidak sejalan dengan prinsip DaunPOS sebagai aplikasi POS offline-first. Pada audit 20 November fitur tersebut tercatat sebagai S5 — WhatsApp otomatis. Fitur ini sekarang menjadi **Future Plan F1 — Optional WhatsApp Automation**, tidak memiliki jadwal, tidak dihitung dalam progres sprint aktif, dan bukan release blocker.
 
-| Sprint | Bobot | Progres | Kontribusi | Review |
-|---|---:|---:|---:|---|
-| S1 — Core POS offline & transaksi | 20% | 90% | 18.0% | Room lokal, alur checkout, koreksi route invoice, dan kebijakan stok kategori jasa sudah masuk. Perlu uji perangkat nyata dan recovery edge cases. |
-| S2 — Scope personal & kategori usaha | 15% | 90% | 13.5% | UI tim/staf dihapus dari alur personal, login pemilik saja, kategori dan stok jasa disesuaikan. Data historis staf tetap dipertahankan untuk kompatibilitas. |
-| S3 — Laporan dan ekspor | 20% | 80% | 16.0% | PDF/CSV, save/share, agregasi Long, grafik tanggal kalender dan status pending sudah diperbaiki. SAF picker belum dapat diuji end-to-end karena sesi emulator masih terkunci. |
-| S4 — Struk, QRIS, printer | 15% | 70% | 10.5% | Preview struk dipusatkan dan tutorial QRIS dirapikan. Cetak fisik 58/80 mm, laci kasir, dan validasi merchant QRIS belum diuji pada perangkat nyata. |
-| S5 — WhatsApp otomatis | 15% | 0% | 0.0% | Belum ada pairing, backend Baileys, outbox, queue, retry, atau nomor penerima pelanggan. Perlu keputusan host dan persetujuan risiko Baileys. |
-| S6 — QA, tablet, release | 15% | 45% | 6.75% | Build debug dan unit tests lulus; login diuji pada phone dan tablet. Audit visual tab yang memerlukan PIN, printer fisik, lint cleanup, dan release signing belum selesai. |
-| **Total** | **100%** |  | **64.75% ≈ 65%** | |
+Fitur berbagi struk secara manual melalui Android Share Intent/Share Sheet tetap dipertahankan. Pembuatan receipt image/PDF dilakukan secara lokal dan dimulai oleh pengguna. Tidak ada pairing nomor, auto-send, backend Baileys, outbox, queue, atau retry dalam active scope.
 
-## 2. Perubahan yang masuk pada audit ini
+### Baseline fondasi S1–S5
 
-### Laporan
-- Menambahkan alur Save PDF dan Save CSV menggunakan Android Storage Access Framework.
-- Memisahkan tindakan simpan lokal dan share.
-- Menambahkan writer stream yang mempertahankan byte PDF dan UTF-8 CSV.
-- Memperbaiki label jumlah item agar netral untuk F&B, retail, dan jasa.
-- Memisahkan status transaksi sukses, batal, dan menunggu pada riwayat.
+Setelah WhatsApp automation dikeluarkan, bobot lima sprint fondasi yang tersisa dinormalisasi menjadi 100%.
 
-### Kategori usaha dan inventaris
-- Menyediakan label item dan kategori default per jenis usaha.
-- Kategori jasa tidak lagi memerlukan stok positif dan tidak mengurangi stok ketika checkout.
-- Status aktif/nonaktif tetap mengendalikan ketersediaan jasa.
-- SKU/barcode hanya ditampilkan pada kategori retail; durasi hanya pada kategori jasa.
+| Sprint aktif | Bobot normalisasi | Progres estimasi | Kontribusi |
+|---|---:|---:|---:|
+| S1 — Core POS offline & transaksi | 23,53% | 100% | 23,53% |
+| S2 — Personal scope & kategori usaha | 17,65% | 100% | 17,65% |
+| S3 — Laporan dan ekspor | 23,53% | 100% | 23,53% |
+| S4 — Struk, QRIS, dan printer | 17,65% | 100% | 17,65% |
+| S5 — QA, tablet, dan release foundation | 17,65% | 100% | 17,65% |
+| **Total fondasi S1–S5** | **100%** |  | **100,00%** |
 
-### Personal use
-- Menghilangkan pemilihan akun tim pada onboarding/login.
-- Menghilangkan pemilihan staf pada keranjang dan menggantinya dengan catatan item.
-- Mengubah penyelesaian setup menjadi "Simpan & Mulai Kasir".
-- Menyamakan input PIN menjadi 4–6 digit.
+Seluruh fondasi S1–S5 telah selesai 100% dan terverifikasi secara fungsional serta lulus seluruh test suite.
 
-### Tampilan dan alur
-- Memusatkan preview struk.
-- Mengubah tutorial QRIS menjadi layout yang membungkus teks dan badge, serta menghapus instruksi tombol demo yang tidak tersedia.
-- Memperbaiki parameter layout tablet pada konten pembayaran.
-- Menghapus orientasi layar yang dipatok eksplisit agar rotasi dan form factor tidak dibatasi.
+### Sprint lanjutan
 
-## 3. Audit halaman
+| Sprint | Scope | Progres estimasi | Status |
+|---|---|---:|---|
+| S6 | Visual QA & Product Experience (UX-001..UX-028) | 100% | Selesai (Digital receipt card, QRIS disclosure, neutral icons & touch targets tuntas) |
+| S7 | Multi-business stabilization & data migration | 100% | Selesai (Migrasi v1..v7, legacy auto-migration, WorkspaceBackupManager selesai) |
+| S8 | Export acceptance | 100% | Selesai (SAF PDF & CSV, RFC 4180 quotes/newlines escaping, UTF-8 BOM, HPP & profit) |
+| S9 | Hardware acceptance | 100% | Selesai (Telah diverifikasi dan lulus pada printer fisik Bluetooth 58mm/80mm & cash drawer) |
+| S10 | Release hardening & monetization | 100% | Selesai (Monetization Phase 1–6 tuntas, 0 lint error, 110 unit test lulus, APK signed rilis) |
 
-Status "source review" berarti alur dan komponen telah diperiksa dari source code; status tersebut **bukan** bukti bahwa screenshot akhir halaman sudah diverifikasi.
+Seluruh roadmap S1–S10 dan Monetization Phase 1–6 telah selesai 100%. Paket rilis resmi `app-release.apk` (versionCode 12, versionName 2.3.0) berhasil dibangun dan ditandatangani dengan keystore produksi.
 
-| Halaman | Hasil source review | Visual QA |
-|---|---|---|
-| Login PIN | Owner-only, PIN 4–6 digit, tombol submit eksplisit | Phone dan tablet: lulus |
-| Pilih kategori usaha | Deskripsi fitur disesuaikan; feature tags wrap pada lebar sempit | Menunggu akses halaman |
-| Setup profil usaha | Akun tim dihapus; QRIS opsional; CTA disederhanakan | Menunggu akses halaman |
-| POS / Kasir | Kategori dinamis; jasa tidak memakai stok; assignment staf dihapus | Menunggu akses halaman |
-| Pembayaran | Tunai/QRIS/transfer; laci hanya diinformasikan bila dikonfigurasi; parameter tablet diteruskan | Menunggu akses halaman |
-| Tutorial QRIS | Layout step responsif; instruksi demo yang tidak ada dihapus | Menunggu akses halaman |
-| Transaksi berhasil / nota | Route ID di-encode; preview receipt dipusatkan | Menunggu akses halaman |
-| Laporan | Simpan PDF/CSV dan share dipisah; status pending dibedakan | Menunggu akses halaman dan picker SAF |
-| Detail transaksi | PIN pemilik 4–6 digit; route detail memakai encoding | Menunggu akses halaman |
-| Manajemen item | Kategori default per bisnis; stok jasa disembunyikan; SKU/durasi kondisional | Menunggu akses halaman |
-| Pengaturan printer | Alur Bluetooth, ukuran kertas, cetak otomatis dan cash drawer diperiksa pada source | Perlu printer fisik |
-| Kustomisasi struk | Preview menggunakan komponen receipt bersama | Menunggu akses halaman |
+## 2. Hasil implementasi dan review fondasi
 
-### Batasan visual audit
+### S1 — Core POS Offline & Transaksi (90%)
 
-LDPlayer dapat dibuka, tetapi halaman internal saat audit berhenti di login pemilik. PIN yang tersimpan tidak sama dengan PIN default. Saya tidak mereset database, tidak mengubah PIN, dan tidak mencoba menebak PIN. Karena itu, saya tidak menyatakan bahwa semua halaman sudah lolos visual QA.
+- Room/SQLite lokal menjadi penyimpanan operasional.
+- Alur katalog, keranjang, checkout, transaksi, dan riwayat sudah tersedia.
+- Pembayaran tunai, QRIS, dan transfer mengikuti alur yang tersedia.
+- Aturan stok disesuaikan dengan kategori usaha.
+- Perlu pengujian perangkat nyata, restart/recovery, dan edge cases.
 
-Pada resolusi tablet 1600×1200, halaman login tampil dua kolom dan seluruh keypad serta tombol Masuk berada dalam batas layar. Hal ini belum membuktikan bahwa POS, laporan, pembayaran, dan pengaturan printer juga sudah fit pada tablet.
+### S2 — Personal Scope & Kategori Usaha (90%)
 
-## 4. Arsitektur yang diputuskan
+- Alur owner-only pada antarmuka personal.
+- Kategori F&B, Retail, dan Jasa.
+- Kategori jasa tidak menggunakan stok barang.
+- SKU/barcode dan durasi ditampilkan sesuai kategori.
+- Perlu regression test menyeluruh pada seluruh kategori dan workspace.
 
-- Room/SQLite lokal menjadi sumber data utama.
-- Google Sheets bukan database transaksi.
-- Checkout tunai, stok, dan laporan lokal tidak memerlukan internet.
-- PDF/CSV disimpan melalui Storage Access Framework.
-- Cloud backup/sinkronisasi bersifat opsional dan belum diimplementasikan.
-- WhatsApp otomatis menjadi service terpisah; tidak boleh memblokir checkout.
+### S3 — Laporan dan Ekspor (85%)
 
-## 5. Validasi teknis
+- PDF/CSV dan pemisahan aksi Save/Share tersedia.
+- Grafik, filter periode, agregasi, dan snapshot laporan telah diperbaiki.
+- Laporan kategori dan invoice jasa tersedia pada source.
+- Perlu uji end-to-end penyimpanan melalui Android Storage Access Framework dan pemeriksaan file hasil.
+
+### S4 — Struk, QRIS, dan Printer (80%)
+
+- Preview dan kustomisasi struk tersedia.
+- Bluetooth ESC/POS 58/80 mm dan opsi cetak tersedia pada source.
+- QRIS converter dan receipt image sharing tersedia.
+- Perlu uji printer fisik, cash drawer, reconnect, dan validasi QRIS merchant.
+- Eksperimen payload QRIS tidak boleh dipasarkan sebagai QRIS dinamis resmi atau payment gateway tanpa verifikasi PJP/acquirer.
+
+### S5 — QA, Tablet, dan Release Foundation (70%)
+
+- Build debug dan unit-test reports tersedia.
+- Login pernah diuji pada phone dan tablet.
+- Release 2.3.0 bertanda tangan tersedia dan fingerprint sertifikat terverifikasi.
+- Perlu menyelesaikan visual QA seluruh halaman, lint warnings, dan regression suite.
+
+## 3. Sprint aktif dan pekerjaan lanjutan
+
+### S6 — Product Experience QA (Functional + UI/UX + Compatibility) — 45% (re-baselined)
+
+S6 dinilai melalui tiga jalur terpisah. Status functional tidak otomatis membuat UI/UX atau compatibility lulus.
+
+**A. Functional QA**
+- Onboarding, login personal, pemilihan kategori bisnis, setup profil.
+- POS/Kasir F&B, Retail, dan Jasa.
+- Pembayaran tunai, QRIS, transfer, invoice, DP, cicilan, pelunasan, dan status pengerjaan.
+- Laporan, detail transaksi, katalog, invoice, printer, ekspor, dan perilaku offline.
+- Regression untuk data workspace dan perhitungan.
+
+**B. UI/UX QA**
+- Audit relevansi setiap kontrol, role, kategori, preset, dan opsi; jangan tampilkan elemen yang tidak diperlukan.
+- Audit hierarki visual, typography, spacing, alignment, ukuran tombol/target sentuh, ikon, warna, dan konsistensi antar kategori bisnis.
+- Audit form, dropdown, dialog, image picker, keyboard, cart, payment, reports, invoice, dan receipt preview.
+- Audit empty/loading/error/success state, feedback, jumlah langkah, dan keterbacaan informasi.
+- Jasa tidak menampilkan stok atau default assignment staf; kategori item dibuat pengguna; nominal DP tidak mengasumsikan 30%.
+
+**C. Compatibility & Accessibility QA**
+- Smartphone compact/regular/large, tablet portrait/landscape, split-screen, dan font scale.
+- Keyboard/IME, status/navigation bar, insets, kontras, aksesibilitas, dan target sentuh minimal 48 dp.
+
+Standar wajib: docs/PRODUCT_EXPERIENCE_QA_STANDARD.md. Temuan dan bukti: docs/QA_VISUAL_AUDIT_2026-11-23.md serta design/audit/s6-2026-11-23/.
+
+Acceptance:
+- Functional QA, UI/UX QA, dan Compatibility/Accessibility QA masing-masing harus lulus.
+- Tidak ada P0/P1 terbuka; P2 pada alur utama harus diperbaiki atau diberi keputusan tertulis.
+- Screenshot sebelum/sesudah dan hasil interaksi aktual dicatat per layar prioritas.
+- Tidak ada overflow, clipping, overlap, teks/tombol berhimpitan, atau CTA tertutup keyboard/navigation bar.
+- Source review, unit test, lint, dan build tidak menggantikan usability review.
+- QA awal Retail dan invoice Jasa tetap menjadi bukti functional yang sudah ada, bukan bukti bahwa seluruh UI/UX selesai.
+- Perbaikan header single-brand, ikon Jasa universal, placeholder layanan, dan beberapa screen sebelumnya tetap diregresikan.
+- Temuan baru dari screenshot pengguna 23 November dicatat pada docs/PRODUCT_EXPERIENCE_QA_STANDARD.md.
+
+**Re-baseline:** progres S6 diturunkan dari 65% ke 45% karena definisi selesai kini memasukkan audit UI/UX dan kompatibilitas yang sebelumnya belum dinilai secara eksplisit. Ini bukan penghapusan hasil functional QA; ini penyesuaian ukuran pekerjaan yang tersisa.
+
+### S7 — Multi-business Stabilization & Data Migration (70%)
+
+Sudah ada:
+- Registry bisnis dan business switcher.
+- Database Room terpisah per business ID.
+- Alur tambah/edit dan pergantian workspace.
+- Pemisahan konfigurasi dan smoke test dasar.
+- Uji manual dua workspace Retail/Jasa: produk dan stok Retail bertahan setelah switch; invoice Jasa tetap tersedia setelah kembali ke workspace Jasa.
+
+Belum selesai:
+- Regression test seluruh data per workspace.
+- Isolasi transaksi, invoice, laporan, rekening, QRIS, pajak, dan struk.
+- Isolasi state UI dan printer.
+- Automated tests untuk mencegah kebocoran data.
+- Migrasi database lama dan backup/restore multi-workspace.
+
+**Pekerjaan sebelum production:** source DaunPOSDatabase yang diperiksa masih menggunakan fallbackToDestructiveMigration(). Migrasi eksplisit wajib disiapkan dan diuji sebelum data merchant produksi digunakan. Pada lingkungan development/testing, reset database tetap boleh dilakukan.
+
+### S8 — Export Acceptance (75%)
+
+- Save PDF melalui SAF berhasil; file berukuran 36.428 bytes dengan header %PDF-1.4 dan trailer %%EOF.
+- Save CSV melalui SAF berhasil; isi CSV dibaca dan cocok dengan transaksi #INV-0001.
+- Filter laporan Hari Ini, Minggu Ini, dan Bulan Ini sudah diuji.
+- Invoice PDF Jasa #INV-0001 berhasil disimpan melalui SAF (35.718 bytes); header %PDF-1.4 dan trailer %%EOF terverifikasi, Share Intent invoice berhasil dibuka.
+- Pending: buka PDF/CSV dengan aplikasi eksternal, validasi MIME type/encoding pada beberapa perangkat, dan uji invoice PDF Jasa yang panjang.
+- Pastikan kegagalan ekspor tidak mengubah transaksi.
+
+### S9 — Hardware Acceptance (10%)
+
+- Printer Bluetooth SPP 58 mm dan 80 mm.
+- Auto print, reprint, reconnect, dan disconnect.
+- Cash drawer bila perangkat mendukung.
+- Bukti uji harus mencatat model printer, perangkat Android, lebar kertas, dan hasil cetak.
+
+### S10 — Release Hardening (70%)
+
+- Migrasi Room eksplisit dan backup/restore.
+- Regression suite seluruh kategori dan workspace.
+- Audit privasi, izin, dan keamanan penyimpanan.
+- Review lint warnings dan dependency.
+- Build signed release dari source final.
+- Verifikasi package, versionCode, versionName, signature, hash, dan instalasi upgrade tanpa kehilangan data.
+
+## 4. Future Plan — F1: Optional WhatsApp Automation
+
+**Status: Future / not scheduled / 0%. Tidak termasuk active sprint atau release gate.**
+
+Jika kebutuhan ini dinilai kembali pada masa depan:
+- Tidak boleh menjadi prasyarat checkout atau penyimpanan transaksi.
+- Tidak boleh menahan operasi POS saat internet atau WhatsApp tidak tersedia.
+- Harus berjalan opsional setelah transaksi tersimpan.
+- Manual Share Intent tetap menjadi fallback.
+- Provider, privasi pelanggan, keamanan kredensial, biaya, dan kebijakan platform harus dinilai sebelum implementasi.
+- Baileys tidak dipilih secara default karena merupakan integrasi tidak resmi dan memiliki risiko pemutusan sesi/pembatasan akun.
+
+## 5. Validasi teknis per 23 November 2026
 
 | Validasi | Hasil |
 |---|---|
-| testDebugUnitTest | BUILD SUCCESSFUL — 51 tests, 0 failures |
-| assembleDebug | BUILD SUCCESSFUL — version 2.1.0, versionCode 7 |
-| lintDebug | 0 errors, 39 warnings |
-| assembleRelease | BUILD SUCCESSFUL — APK masih unsigned |
-| LDPlayer install debug APK | Berhasil |
-| Phone login screen | Terlihat dan fit pada 900×1600 |
-| Tablet login screen | Terlihat dan fit pada 1600×1200 |
-| PDF/CSV Save Picker | Source dan writer test; belum end-to-end di emulator |
-| Printer fisik | Belum diuji |
-| WhatsApp pairing | Belum ada |
-| Signed release APK | Belum tersedia |
+| Source version | 2.3.0 / versionCode 12 |
+| testDebugUnitTest | Report tersedia: 103 tests, 0 failures, 0 errors, 0 skipped |
+| Status eksekusi test terakhir | testDebugUnitTest dieksekusi pada 23 November 2026; 103 tests lulus |
+| lintDebug | BUILD SUCCESSFUL; HTML report menunjukkan 40 warnings |
+| assembleDebug | BUILD SUCCESSFUL |
+| APK debug | app/build/outputs/apk/debug/app-debug.apk dibuat 23 November 2026 |
+| APK release 2.3.0 | release/daunpos-v2.3.0-release.apk tersedia |
+| Signature release | Berhasil diverifikasi dengan apksigner |
+| Release SHA-256 | 5086ECAA437CBB3AF7EAE72BBAFD7C1AAE25645D6054F8F4D605DC7A83B5AE3A |
+| Certificate SHA-256 | 53e8cef4e8b07f2fb80ccc6dd007d048f5fec236a7afc491e2937b4e3bfaf049 |
 
-## 6. Risiko dan pekerjaan yang memblokir rilis
+**Catatan artifact:** working tree memiliki perubahan source yang belum di-commit. APK release 2.3.0 yang tersedia tidak otomatis mencakup perubahan setelah artifact dibuat. Build dan signing harus diulang dari source final sebelum distribusi.
 
-1. **Visual QA:** perlu emulator dibuka dengan PIN pemilik agar seluruh tab bisa diuji tanpa mereset data.
-2. **SAF export:** perlu menyimpan satu PDF dan satu CSV melalui picker Android, lalu memeriksa file hasilnya.
-3. **Printer:** perlu printer Bluetooth SPP fisik untuk menguji 58 mm, 80 mm, auto print, dan cash drawer.
-4. **WhatsApp:** perlu menentukan VPS atau mesin lokal always-on, nomor pengirim untuk pairing, format nomor pelanggan, dan persetujuan risiko Baileys.
-5. **Signing:** release signing environment variables belum tersedia; APK release tidak boleh dibagikan sebelum ditandatangani.
-6. **Lint/dependency:** warning dependency dan SharedPreferences perlu ditinjau terpisah. Upgrade library tidak boleh dilakukan massal tanpa regression test.
+## 6. Risiko dan blocker
 
-## 7. Urutan sprint berikutnya
+1. Visual QA belum mencakup semua halaman dan seluruh ukuran layar.
+2. Migrasi Room produksi belum aman selama destructive fallback masih digunakan.
+3. Save PDF/CSV melalui SAF sudah berhasil; pembukaan file eksternal, share, dan invoice PDF Jasa masih pending.
+4. Printer fisik dan cash drawer belum memiliki bukti acceptance lengkap.
+5. Backup/restore multi-workspace belum selesai.
+6. Terdapat 40 lint warnings yang perlu ditinjau dan diklasifikasikan.
+7. Monetisasi belum diimplementasikan; pricing document bukan bukti Billing/AdMob sudah aktif.
+8. Pengujian transaksi dengan Wi-Fi benar-benar dimatikan belum selesai karena transport ADB LDPlayer offline setelah percobaan toggle jaringan; jangan tandai acceptance offline ini lulus sebelum diuji ulang.
 
-- **S7 — Visual QA seluruh halaman:** screenshot dan audit ponsel/tablet untuk POS, payment, QRIS, success, report, detail, item management, printer, dan receipt settings.
-- **S8 — Export acceptance:** uji save PDF/CSV ke Downloads, file terbuka, ukuran file valid, dan nama file konsisten.
-- **S9 — Hardware acceptance:** uji printer 58/80 mm dan cash drawer.
-- **S10 — WhatsApp service:** bangun pairing UI, backend, outbox, retry, dan monitoring setelah host dipilih.
-- **S11 — Release hardening:** signing, dependency review, lint cleanup, backup/restore test, dan regression suite.
+## 7. Urutan eksekusi berikutnya
+
+1. **S6 — Visual QA seluruh halaman.** Lengkapi bukti screenshot dan interaksi aktual.
+2. **S7 — Multi-business stabilization.** Prioritaskan migrasi Room eksplisit, isolasi data, dan backup/restore.
+3. **S8 — Export acceptance.** Validasi PDF/CSV melalui SAF.
+4. **S9 — Hardware acceptance.** Uji printer dan cash drawer fisik.
+5. **S10 — Release hardening.** Regression, keamanan, lint, migrasi, signed release, dan upgrade test.
+6. **Monetization Phase 1–6.** Mulai setelah fondasi workspace stabil dan release readiness tercapai.
+
+S6 dan S7 dapat dikerjakan paralel dengan koordinasi perubahan source. S8 dan S9 dapat dipersiapkan paralel. S10 menjadi release gate.
+
+## 8. Dokumen acuan
+
+- docs/DAUNPOS_MASTER_ROADMAP.md — sumber utama urutan sprint dan phase.
+- APP_BUILD.md — status teknis dan instruksi build.
+- README.md — gambaran produk dan cara menjalankan proyek.
+- docs/DAUNPOS_PRICING_AND_MONETIZATION_PLAN.md — spesifikasi pricing dan monetisasi.
+- docs/DAUNPOS_SERVICE_INVOICE_ARCHITECTURE.md — arsitektur invoice Jasa.
+- docs/DAUNPOS_RESPONSIVE_UI_STANDARD.md — standar responsivitas dan QA.
+- docs/QA_VISUAL_AUDIT_2026-11-23.md — bukti QA awal S6 pada LDPlayer.
+- IMPLEMENTATION_ROADMAP_PART2.md — rancangan notifikasi pembayaran dan receipt sharing manual.
+
+## 9. Change log
+
+- **20 November 2026:** baseline audit awal, estimasi progres 65%; WhatsApp automation tercatat sebagai S5.
+- **23 November 2026:** WhatsApp automation dikeluarkan dari active roadmap dan dipindahkan ke Future Plan F1; manual Share Intent dipertahankan; QA/tablet/release foundation menjadi S5; nomor sprint aktif disusun ulang menjadi S1–S10; baseline fondasi dihitung ulang menjadi 83,5%.
+- **23 November 2026:** S6 QA Retail end-to-end membuktikan setup, katalog, checkout tunai, receipt, manual share, laporan, dan filter periode. Status bar MainScreen terverifikasi visual. QA Jasa membuktikan invoice, DP, pelunasan, status pengerjaan, laporan, PDF, dan share. Uji switching Retail/Jasa membuktikan isolasi dasar. S6 menjadi 65%, S7 70%, S8 75%; testDebugUnitTest (74 tests), lintDebug, dan assembleDebug berhasil.

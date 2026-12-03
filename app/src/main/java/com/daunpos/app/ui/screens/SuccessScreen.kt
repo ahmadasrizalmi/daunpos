@@ -65,7 +65,7 @@ import com.daunpos.app.ui.theme.GreenDeep
 import com.daunpos.app.ui.theme.Ink
 import com.daunpos.app.ui.theme.InkSoft
 import com.daunpos.app.ui.theme.Line
-import com.daunpos.app.ui.theme.isTablet
+import com.daunpos.app.ui.theme.isExpandedTablet
 
 @Composable
 fun SuccessScreen(
@@ -75,7 +75,7 @@ fun SuccessScreen(
 ) {
     val context = LocalContext.current
     val config = LocalConfiguration.current
-    val isTablet = config.isTablet
+    val isTablet = config.isExpandedTablet
 
     val transactions by vm.transactions.collectAsState()
     val lastTx by vm.lastTransaction.collectAsState()
@@ -150,11 +150,12 @@ fun SuccessScreen(
                 .padding(32.dp),
             horizontalArrangement = Arrangement.spacedBy(32.dp)
         ) {
-            // Left Column: Status & Actions
+            // Left Column: Status & Actions (scrollable on short Landscape heights)
             Column(
                 modifier = Modifier
                     .weight(0.5f)
-                    .fillMaxSize(),
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {

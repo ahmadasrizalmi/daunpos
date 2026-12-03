@@ -22,13 +22,13 @@ val LineSoft = Color(0xFFE8ECEF)
 val Bg = Color(0xFFF5F6F7)
 val Surface = Color(0xFFFFFFFF)
 val SurfaceMuted = Color(0xFFF5F6F7)
-val Danger = Color(0xFFDC4C4C)
+val Danger = Color(0xFFC62828)
 val DangerSoft = Color(0xFFFFF0F0)
-val Amber = Color(0xFFD99121)
+val Amber = Color(0xFF9A5B00)
 val AmberSoft = Color(0xFFFFF6E7)
 
 val DaunBrandGradientBrush: Brush = Brush.linearGradient(
-    colors = listOf(GreenGlow, GreenMid, GreenDeep)
+    colors = listOf(Color(0xFF3A8734), GreenDeep, GreenHeroMid)
 )
 
 val DaunHeroGradientBrush: Brush = Brush.linearGradient(

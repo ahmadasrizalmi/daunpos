@@ -110,7 +110,7 @@ fun DynamicQrisPaymentCard(
 
             Box(
                 modifier = Modifier
-                    .size(if (isTablet) 230.dp else 240.dp)
+                    .size(if (isTablet) 172.dp else 240.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(Color.White)
                     .border(1.dp, Line, RoundedCornerShape(18.dp))

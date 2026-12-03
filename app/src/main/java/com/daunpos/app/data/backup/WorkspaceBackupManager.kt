@@ -410,6 +410,9 @@ object WorkspaceBackupManager {
         if (p.imageUrl != null) put("imageUrl", p.imageUrl)
         put("description", p.description)
         put("unitLabel", p.unitLabel)
+        put("isDigital", p.isDigital)
+        put("digitalFileUrl", p.digitalFileUrl)
+        put("digitalFileName", p.digitalFileName)
     }
 
     internal fun jsonToProduct(obj: JSONObject): ProductEntity = ProductEntity(
@@ -426,7 +429,10 @@ object WorkspaceBackupManager {
         colorHex = obj.optLong("colorHex", 0xFF6FC08DL),
         imageUrl = if (obj.has("imageUrl") && !obj.isNull("imageUrl")) obj.getString("imageUrl") else null,
         description = obj.optString("description", ""),
-        unitLabel = obj.optString("unitLabel", "unit")
+        unitLabel = obj.optString("unitLabel", "unit"),
+        isDigital = obj.optBoolean("isDigital", false),
+        digitalFileUrl = obj.optString("digitalFileUrl", ""),
+        digitalFileName = obj.optString("digitalFileName", "")
     )
 
     internal fun transactionToJson(tx: TransactionEntity): JSONObject = JSONObject().apply {

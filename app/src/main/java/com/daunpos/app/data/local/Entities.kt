@@ -18,7 +18,10 @@ data class ProductEntity(
     val colorHex: Long,
     val imageUrl: String? = null,
     val description: String = "",
-    val unitLabel: String = "unit"
+    val unitLabel: String = "unit",
+    val isDigital: Boolean = false,
+    val digitalFileUrl: String = "",
+    val digitalFileName: String = ""
 )
 
 @Entity(tableName = "store_profile")

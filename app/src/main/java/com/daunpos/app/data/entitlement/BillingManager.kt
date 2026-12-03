@@ -116,7 +116,8 @@ class BillingManager(
             PlayBillingConfig.PRODUCT_PLUS,
             PlayBillingConfig.PRODUCT_PRO,
             PlayBillingConfig.PRODUCT_ADDON_REMOVE_BRANDING,
-            PlayBillingConfig.PRODUCT_ADDON_BUSINESS_SLOT
+            PlayBillingConfig.PRODUCT_ADDON_BUSINESS_SLOT,
+            PlayBillingConfig.PRODUCT_ADDON_WHATSAPP
         ).map {
             QueryProductDetailsParams.Product.newBuilder()
                 .setProductId(it)

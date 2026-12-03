@@ -29,7 +29,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -180,6 +185,7 @@ fun SegmentedGradientBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .selectableGroup()
             .clip(RoundedCornerShape(50))
             .background(Color(0xFFEAECEF))
             .padding(4.dp),
@@ -191,6 +197,7 @@ fun SegmentedGradientBar(
             Box(
                 modifier = Modifier
                     .weight(1f)
+                    .minimumInteractiveComponentSize()
                     .then(
                         if (active) {
                             Modifier
@@ -201,8 +208,12 @@ fun SegmentedGradientBar(
                             Modifier.clip(shape)
                         }
                     )
-                    .clickable { onSelect(option) }
-                    .padding(vertical = 9.dp, horizontal = 8.dp),
+                    .selectable(
+                        selected = active,
+                        role = Role.Tab,
+                        onClick = { onSelect(option) }
+                    )
+                    .padding(vertical = 10.dp, horizontal = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -211,7 +222,8 @@ fun SegmentedGradientBar(
                     style = MaterialTheme.typography.labelLarge,
                     fontSize = 12.5.sp,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -229,20 +241,26 @@ fun CircleActionButton(
 ) {
     Box(
         modifier = modifier
-            .size(size)
-            .shadow(3.dp, CircleShape, ambientColor = Color(0x16101828), spotColor = Color(0x14101828))
-            .clip(CircleShape)
-            .background(Color.White)
-            .border(1.dp, LineSoft, CircleShape)
-            .clickable(onClick = onClick),
+            .minimumInteractiveComponentSize()
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(19.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(size)
+                .shadow(3.dp, CircleShape, ambientColor = Color(0x16101828), spotColor = Color(0x14101828))
+                .clip(CircleShape)
+                .background(Color.White)
+                .border(1.dp, LineSoft, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(19.dp)
+            )
+        }
     }
 }
 

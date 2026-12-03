@@ -21,7 +21,10 @@ fun ProductEntity.toDomain(): Product = Product(
     colorHex = colorHex,
     imageUrl = imageUrl,
     description = description,
-    unitLabel = unitLabel
+    unitLabel = unitLabel,
+    isDigital = isDigital,
+    digitalFileUrl = digitalFileUrl,
+    digitalFileName = digitalFileName
 )
 
 fun Product.toEntity(): ProductEntity = ProductEntity(
@@ -38,7 +41,10 @@ fun Product.toEntity(): ProductEntity = ProductEntity(
     colorHex = colorHex,
     imageUrl = imageUrl,
     description = description,
-    unitLabel = unitLabel
+    unitLabel = unitLabel,
+    isDigital = isDigital,
+    digitalFileUrl = digitalFileUrl,
+    digitalFileName = digitalFileName
 )
 
 fun StoreProfileEntity.toDomain(): StoreProfile {

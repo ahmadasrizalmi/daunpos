@@ -102,7 +102,7 @@ import com.daunpos.app.ui.theme.Ink
 import com.daunpos.app.ui.theme.InkSoft
 import com.daunpos.app.ui.theme.Line
 import com.daunpos.app.ui.theme.Mint
-import com.daunpos.app.ui.theme.isTablet
+import com.daunpos.app.ui.theme.isExpandedTablet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -119,7 +119,7 @@ fun PaymentScreen(
     }
 
     val config = LocalConfiguration.current
-    val isTablet = config.isTablet
+    val isTablet = config.isExpandedTablet
     val compactPhone = config.screenWidthDp <= 360
 
     val cart by vm.cart.collectAsState()
@@ -292,9 +292,13 @@ fun PaymentScreen(
             PaymentNotificationBridge.incomingPayments.collect { event ->
                 val isRecent = event.timestamp >= windowStart
                 val isNotConsumed = !PaymentNotificationBridge.isConsumed(event.id)
-                if (event.amount == total && isRecent && isNotConsumed && !isSubmitting) {
-                    pendingVerifiedEvent = event
-                    autoVerifiedMessage = "✓ Notifikasi ${event.bankName}: ${formatRupiah(event.amount)} terdeteksi!"
+                if (isRecent && isNotConsumed && !isSubmitting) {
+                    if (event.amount == total) {
+                        pendingVerifiedEvent = event
+                        autoVerifiedMessage = "✓ Notifikasi ${event.bankName}: ${formatRupiah(event.amount)} terdeteksi!"
+                    } else if (pendingVerifiedEvent == null) {
+                        autoVerifiedMessage = "Info: Notifikasi ${event.bankName} ${formatRupiah(event.amount)} masuk (berbeda dengan tagihan ${formatRupiah(total)})."
+                    }
                 }
             }
         }
@@ -447,22 +451,22 @@ fun PaymentScreen(
         }
 
         if (isTablet) {
-            // Tablet Dual-Pane
+            // Tablet Landscape Dual-Pane (Compact 1-screen fit)
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(24.dp),
-                horizontalArrangement = Arrangement.spacedBy(24.dp)
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // Left: Order Summary & Bill
                 Box(
                     modifier = Modifier
-                        .weight(0.44f)
+                        .weight(0.42f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .background(Color.White)
-                        .border(1.dp, Line, RoundedCornerShape(20.dp))
-                        .padding(20.dp)
+                        .border(1.dp, Line, RoundedCornerShape(18.dp))
+                        .padding(16.dp)
                 ) {
                     Column(
                         modifier = Modifier
@@ -474,21 +478,21 @@ fun PaymentScreen(
                             // Total Tagihan Header
                             com.daunpos.app.ui.components.HeroFinancialCard(
                                 modifier = Modifier.fillMaxWidth(),
-                                cornerRadius = 20.dp,
-                                contentPadding = PaddingValues(18.dp)
+                                cornerRadius = 16.dp,
+                                contentPadding = PaddingValues(14.dp)
                             ) {
                                 Column {
-                                    Text("Total Tagihan", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFD8F1D2))
+                                    Text("Total Tagihan", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD8F1D2))
                                     Text(
                                         formatRupiah(total),
-                                        style = MaterialTheme.typography.displayMedium,
+                                        style = MaterialTheme.typography.headlineLarge,
                                         color = Color.White,
                                         fontWeight = FontWeight.ExtraBold
                                     )
                                 }
                             }
 
-                            Spacer(Modifier.height(18.dp))
+                            Spacer(Modifier.height(14.dp))
 
                             Text("Rincian Pesanan", style = MaterialTheme.typography.titleMedium, color = Ink, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(10.dp))
@@ -563,18 +567,18 @@ fun PaymentScreen(
                 // Right: Payment Methods & Actions
                 Box(
                     modifier = Modifier
-                        .weight(0.56f)
+                        .weight(0.58f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .background(Color.White)
-                        .border(1.dp, Line, RoundedCornerShape(20.dp))
-                        .padding(20.dp)
+                        .border(1.dp, Line, RoundedCornerShape(18.dp))
+                        .padding(16.dp)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         CheckoutCustomerCard(
                             customerName = customerName,
@@ -755,108 +759,141 @@ private fun CheckoutCustomerCard(
     onEmailChange: (String) -> Unit,
     knownCustomers: List<com.daunpos.app.data.CustomerInsightRow>
 ) {
+    var expanded by remember { mutableStateOf(false) }
+    val hasCustomerData = customerName.isNotBlank() || customerPhone.isNotBlank() || customerEmail.isNotBlank()
+    val summaryText = buildList {
+        if (customerName.isNotBlank()) add(customerName)
+        if (customerPhone.isNotBlank()) add(customerPhone)
+        if (customerEmail.isNotBlank()) add(customerEmail)
+    }.joinToString(" · ")
+
     com.daunpos.app.ui.components.LuxuryCard(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(16.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             com.daunpos.app.ui.components.IconSquircle(
                 icon = Icons.Filled.Person,
-                size = 32.dp,
-                iconSize = 16.dp,
-                cornerRadius = 10.dp
+                size = 30.dp,
+                iconSize = 15.dp,
+                cornerRadius = 9.dp
             )
             Column(Modifier.weight(1f)) {
                 Text("Data Pelanggan", style = MaterialTheme.typography.titleSmall, color = Ink, fontWeight = FontWeight.Bold)
-                Text("Opsional · kirim struk PDF langsung ke WhatsApp", style = MaterialTheme.typography.labelSmall, color = InkSoft)
+                Text(
+                    if (hasCustomerData) summaryText else "Opsional · kirim struk PDF ke WhatsApp / Email",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (hasCustomerData) GreenDeep else InkSoft,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (expanded) Color(0xFFF1F4F1) else GreenSoft)
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = if (expanded) "Tutup" else if (hasCustomerData) "Ubah" else "+ Tambah",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (expanded) InkSoft else GreenDeep,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
 
-        if (knownCustomers.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                knownCustomers.forEach { customer ->
-                    val selected = customer.phone.isNotBlank() && customer.phone == customerPhone
-                    Box(
+        androidx.compose.animation.AnimatedVisibility(visible = expanded) {
+            Column {
+                if (knownCustomers.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (selected) GreenSoft else Bg)
-                            .border(1.dp, if (selected) Green else Line, RoundedCornerShape(50))
-                            .clickable {
-                                onNameChange(customer.name)
-                                onPhoneChange(customer.phone)
-                                onEmailChange(customer.email)
-                            }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = customer.name,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (selected) GreenDeep else Ink,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        )
+                        knownCustomers.forEach { customer ->
+                            val selected = customer.phone.isNotBlank() && customer.phone == customerPhone
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (selected) GreenSoft else Bg)
+                                    .border(1.dp, if (selected) Green else Line, RoundedCornerShape(50))
+                                    .clickable {
+                                        onNameChange(customer.name)
+                                        onPhoneChange(customer.phone)
+                                        onEmailChange(customer.email)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = customer.name,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) GreenDeep else Ink,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
+                        }
                     }
                 }
+
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = customerName,
+                    onValueChange = { onNameChange(it.take(60)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Nama pelanggan (opsional)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(13.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Green,
+                        unfocusedBorderColor = Line,
+                        focusedLabelColor = GreenDeep,
+                        cursorColor = GreenDeep
+                    )
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = customerPhone,
+                    onValueChange = { onPhoneChange(it.filter { c -> c.isDigit() || c == '+' || c == '-' || c == ' ' }.take(20)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("No. WhatsApp (opsional)") },
+                    placeholder = { Text("Contoh: 081234567890") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(13.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Green,
+                        unfocusedBorderColor = Line,
+                        focusedLabelColor = GreenDeep,
+                        cursorColor = GreenDeep
+                    )
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = customerEmail,
+                    onValueChange = { onEmailChange(it.take(80)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Email (opsional)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(13.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Green,
+                        unfocusedBorderColor = Line,
+                        focusedLabelColor = GreenDeep,
+                        cursorColor = GreenDeep
+                    )
+                )
             }
         }
-
-        Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
-            value = customerName,
-            onValueChange = { onNameChange(it.take(60)) },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Nama pelanggan (opsional)") },
-            singleLine = true,
-            shape = RoundedCornerShape(13.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Green,
-                unfocusedBorderColor = Line,
-                focusedLabelColor = GreenDeep,
-                cursorColor = GreenDeep
-            )
-        )
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = customerPhone,
-            onValueChange = { onPhoneChange(it.filter { c -> c.isDigit() || c == '+' || c == '-' || c == ' ' }.take(20)) },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("No. WhatsApp (opsional)") },
-            placeholder = { Text("Contoh: 081234567890") },
-            singleLine = true,
-            shape = RoundedCornerShape(13.dp),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Green,
-                unfocusedBorderColor = Line,
-                focusedLabelColor = GreenDeep,
-                cursorColor = GreenDeep
-            )
-        )
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = customerEmail,
-            onValueChange = { onEmailChange(it.take(80)) },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Email (opsional)") },
-            singleLine = true,
-            shape = RoundedCornerShape(13.dp),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Green,
-                unfocusedBorderColor = Line,
-                focusedLabelColor = GreenDeep,
-                cursorColor = GreenDeep
-            )
-        )
     }
 }
 
@@ -885,6 +922,7 @@ private fun PaymentOptionsContent(
     val context = LocalContext.current
     val bluetooth by vm.bluetoothState.collectAsState()
     val staticQris by vm.staticQris.collectAsState()
+    val isServiceConnected by PaymentNotificationBridge.isServiceConnected.collectAsState()
     val qrisValidation = remember(staticQris) { QrisConverter.validateQris(staticQris) }
     val qrisReady = staticQris.isNotBlank() && qrisValidation.isValid && !QrisConverter.isDemoSample(staticQris)
     var showTutorialDialog by remember { mutableStateOf(false) }
@@ -895,6 +933,10 @@ private fun PaymentOptionsContent(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
+            if (vm.isAreaProtected(com.daunpos.app.data.security.ProtectedArea.PAYMENT_FINANCE)) {
+                qrisScanFeedback = "Pengaturan QRIS dikunci PIN Pemilik. Ubah melalui menu Pengaturan."
+                return@rememberLauncherForActivityResult
+            }
             val decoded = QrisConverter.decodeQrFromUri(context, uri)
             if (!decoded.isNullOrBlank()) {
                 val validation = QrisConverter.validateQris(decoded)
@@ -1010,7 +1052,7 @@ private fun PaymentOptionsContent(
                     if (total < 200000) {
                         list.add("Rp 200.000" to 200000)
                     }
-                    list.take(4)
+                    list.distinctBy { it.second }.take(4)
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1163,32 +1205,40 @@ private fun PaymentOptionsContent(
                             )
 
                             // Auto-Verifikasi Bank & E-Wallet Status Banner
+                            val isListenerHealthy = isNotificationAccessGranted && isServiceConnected
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isNotificationAccessGranted) GreenSoft else Color(0xFFFFF4E5))
-                                    .border(1.dp, if (isNotificationAccessGranted) Green else Color(0xFFFFB74D), RoundedCornerShape(12.dp))
+                                    .background(if (isListenerHealthy) GreenSoft else Color(0xFFFFF4E5))
+                                    .border(1.dp, if (isListenerHealthy) Green else Color(0xFFFFB74D), RoundedCornerShape(12.dp))
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = if (isNotificationAccessGranted) Icons.Filled.NotificationsActive else Icons.Filled.Warning,
+                                    imageVector = if (isListenerHealthy) Icons.Filled.NotificationsActive else Icons.Filled.Warning,
                                     contentDescription = null,
-                                    tint = if (isNotificationAccessGranted) GreenDeep else Color(0xFFE65100),
+                                    tint = if (isListenerHealthy) GreenDeep else Color(0xFFE65100),
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        if (isNotificationAccessGranted) "Deteksi Notifikasi Aktif · Perlu Konfirmasi Kasir" else "Izin Notifikasi Belum Aktif",
+                                        when {
+                                            isListenerHealthy -> "Deteksi Notifikasi Aktif · Perlu Konfirmasi Kasir"
+                                            isNotificationAccessGranted -> "Izin Aktif · Layanan Belum Terhubung"
+                                            else -> "Izin Notifikasi Belum Aktif"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isNotificationAccessGranted) GreenDeep else Color(0xFFE65100)
+                                        color = if (isListenerHealthy) GreenDeep else Color(0xFFE65100)
                                     )
                                     Text(
-                                        if (isNotificationAccessGranted) "Notifikasi nominal cocok akan ditampilkan. Periksa mutasi di aplikasi bank sebelum mengonfirmasi."
-                                        else "Aktifkan akses notifikasi untuk mendeteksi transaksi masuk. DaunPOS bukan payment gateway.",
+                                        when {
+                                            isListenerHealthy -> "Notifikasi nominal cocok akan ditampilkan. Periksa mutasi di aplikasi bank sebelum mengonfirmasi."
+                                            isNotificationAccessGranted -> "OS belum menghubungkan layanan di latar belakang. Ketuk Hubungkan untuk menyambungkan ulang."
+                                            else -> "Aktifkan akses notifikasi untuk mendeteksi transaksi masuk. DaunPOS bukan payment gateway."
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         fontSize = 11.sp,
                                         color = InkSoft
@@ -1203,6 +1253,16 @@ private fun PaymentOptionsContent(
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                     ) {
                                         Text("Aktifkan", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                } else if (!isServiceConnected) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Button(
+                                        onClick = { PaymentNotificationBridge.forceRebindService(context) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = GreenDeep),
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text("Hubungkan", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }

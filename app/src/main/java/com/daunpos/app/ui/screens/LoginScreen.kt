@@ -73,7 +73,7 @@ import com.daunpos.app.ui.theme.Ink
 import com.daunpos.app.ui.theme.InkSoft
 import com.daunpos.app.ui.theme.Line
 import com.daunpos.app.ui.theme.Mint
-import com.daunpos.app.ui.theme.isTablet
+import com.daunpos.app.ui.theme.isExpandedTablet
 import kotlinx.coroutines.launch
 
 @Composable
@@ -83,7 +83,7 @@ fun LoginScreen(
     onSetupNewStore: () -> Unit = {}
 ) {
     val config = LocalConfiguration.current
-    val isTablet = config.isTablet
+    val isTablet = config.isExpandedTablet
 
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -192,14 +192,14 @@ fun LoginScreen(
                 .fillMaxSize()
                 .background(Bg)
         ) {
-            // Left: Brand Panel (452px wide)
+            // Left: Brand Panel (responsive 42% width on Expanded Landscape)
             Box(
                 modifier = Modifier
-                    .width(420.dp)
+                    .weight(0.42f)
                     .fillMaxHeight()
                     .background(Color.White)
                     .border(1.dp, Line)
-                    .padding(40.dp)
+                    .padding(32.dp)
             ) {
                 Column(
                     modifier = Modifier.fillMaxHeight(),

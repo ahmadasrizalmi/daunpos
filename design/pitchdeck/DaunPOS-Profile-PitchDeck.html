@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<title>DaunPOS — Company Profile &amp; Pitch Deck v2.8.1</title>
+<style>
+  @page {
+    size: 1280px 720px;
+    margin: 0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --green-deep: #2F7D32;
+    --green-mid: #58AE3A;
+    --green-lime: #93C83E;
+    --green-bright: #9BD449;
+    --green-soft: #F0F7E8;
+    --green-border: #DDECC8;
+    --ink: #0F1F15;
+    --ink-soft: #4B5B51;
+    --bg-light: #F7FAF6;
+  }
+  body {
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    color: var(--ink);
+    background: #1B241E;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .slide {
+    width: 1280px;
+    height: 720px;
+    position: relative;
+    overflow: hidden;
+    background: #FFFFFF;
+    page-break-after: always;
+    break-after: page;
+    display: flex;
+    flex-direction: column;
+  }
+  .slide:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  /* Shared header / footer for inner slides */
+  .s-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 28px 52px 14px;
+    position: relative;
+    z-index: 5;
+  }
+  .s-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--green-deep);
+    background: var(--green-soft);
+    border: 1px solid var(--green-border);
+    padding: 6px 14px;
+    border-radius: 999px;
+  }
+  .s-brand-mini {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--green-deep);
+  }
+  .s-brand-mini img {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    object-fit: cover;
+  }
+  .s-body {
+    flex: 1;
+    padding: 8px 52px 24px;
+    position: relative;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+  }
+  .s-footer {
+    height: 40px;
+    padding: 0 52px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #6B7B70;
+    border-top: 1px solid #E8EFE6;
+    background: rgba(255,255,255,0.85);
+    position: relative;
+    z-index: 5;
+  }
+  .s-footer strong { color: var(--green-deep); }
+
+  h2.title {
+    font-size: 36px;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+    color: var(--ink);
+  }
+  h2.title span { color: var(--green-deep); }
+  p.lead {
+    margin-top: 8px;
+    font-size: 15.5px;
+    line-height: 1.5;
+    color: var(--ink-soft);
+    max-width: 820px;
+  }
+
+  .card {
+    background: #FFFFFF;
+    border: 1.5px solid #E3ECE0;
+    border-radius: 20px;
+    padding: 20px 22px;
+    box-shadow: 0 10px 28px rgba(15, 35, 22, 0.05);
+  }
+  .card-green {
+    background: linear-gradient(150deg, #F4FAEC 0%, #FFFFFF 100%);
+    border: 1.5px solid var(--green-border);
+  }
+  .icon-box {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #9BD449, #2F7D32);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .photo-frame {
+    border-radius: 22px;
+    overflow: hidden;
+    box-shadow: 0 18px 44px rgba(15, 35, 22, 0.14);
+    border: 2px solid #FFFFFF;
+    position: relative;
+  }
+  .photo-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .photo-caption {
+    position: absolute;
+    left: 14px;
+    bottom: 14px;
+    background: rgba(15, 31, 21, 0.80);
+    color: #FFFFFF;
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    backdrop-filter: blur(8px);
+  }
+  .tag-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--green-soft);
+    border: 1px solid var(--green-border);
+    color: var(--green-deep);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .feature-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    margin-top: 16px;
+  }
+  .feature-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    font-size: 14px;
+    line-height: 1.45;
+    color: #24352A;
+  }
+  .check-dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #9BD449, #2F7D32);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 900;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  /* Decorative silk background for light slides */
+  .silk-bg {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  /* Slide 1 Cover */
+  .cover-slide {
+    background: linear-gradient(135deg, #0A1D12 0%, #12331E 50%, #1D4E2A 100%);
+    color: #FFFFFF;
+  }
+  .cover-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1.08fr 0.92fr;
+    gap: 44px;
+    padding: 48px 56px;
+    align-items: center;
+    position: relative;
+    z-index: 5;
+  }
+  .cover-logo-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+  .cover-logo-box {
+    width: 62px;
+    height: 62px;
+    border-radius: 18px;
+    background: #FFFFFF;
+    padding: 5px;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.28);
+  }
+  .cover-logo-box img { width: 100%; height: 100%; border-radius: 13px; object-fit: cover; }
+  .cover-h1 {
+    font-size: 54px;
+    font-weight: 800;
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+  }
+  .cover-h1 span { color: #A6E244; }
+  .cover-sub {
+    margin-top: 18px;
+    font-size: 17px;
+    line-height: 1.55;
+    color: rgba(232, 245, 235, 0.86);
+    max-width: 560px;
+  }
+  .cover-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 24px;
+  }
+  .cover-badge {
+    background: rgba(255,255,255,0.10);
+    border: 1px solid rgba(166, 226, 68, 0.35);
+    color: #E7F8CE;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+  .cover-meta {
+    margin-top: 34px;
+    padding-top: 20px;
+    border-top: 1px solid rgba(255,255,255,0.16);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13.5px;
+    color: rgba(232, 245, 235, 0.84);
+  }
+  .cover-meta strong { color: #FFFFFF; display: block; font-size: 15px; }
+
+  /* Tables */
+  table.cmp {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    margin-top: 18px;
+    border-radius: 18px;
+    overflow: hidden;
+    border: 1.5px solid #DCE7D9;
+    font-size: 13.5px;
+  }
+  table.cmp th {
+    background: #132B1C;
+    color: #FFFFFF;
+    padding: 14px 16px;
+    text-align: left;
+    font-weight: 800;
+  }
+  table.cmp th.daun {
+    background: linear-gradient(135deg, #58AE3A, #2F7D32);
+    color: #FFFFFF;
+  }
+  table.cmp td {
+    padding: 12px 16px;
+    border-top: 1px solid #E8EFE6;
+    background: #FFFFFF;
+    color: #2B3B31;
+  }
+  table.cmp td.daun {
+    background: #F4FAEC;
+    font-weight: 700;
+    color: #1A4E1F;
+  }
+</style>
+</head>
+<body>
+
+<!-- ==================== SLIDE 1: COVER ==================== -->
+<section class="slide cover-slide">
+  <svg class="silk-bg" viewBox="0 0 1280 720" preserveAspectRatio="none">
+    <defs>
+      <radialGradient id="c1Glow" cx="78%" cy="35%" r="55%">
+        <stop offset="0%" stop-color="#9BD449" stop-opacity="0.32"/>
+        <stop offset="100%" stop-color="#0A1D12" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="c1Ribbon" x1="0%" y1="100%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#9BD449" stop-opacity="0.10"/>
+        <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+        <stop offset="100%" stop-color="#58AE3A" stop-opacity="0.06"/>
+      </linearGradient>
+    </defs>
+    <rect width="1280" height="720" fill="url(#c1Glow)"/>
+    <path d="M -80 680 C 220 510, 420 540, 690 290 C 900 95, 1080 20, 1360 -40 L 1360 150 C 1100 220, 940 310, 740 490 C 490 715, 220 710, -80 780 Z"
+          fill="url(#c1Ribbon)" stroke="rgba(166,226,68,0.28)" stroke-width="1.5"/>
+  </svg>
+
+  <div class="cover-grid">
+    <div>
+      <div class="cover-logo-row">
+        <div class="cover-logo-box"><img src="../Logo daunPOS small.jpg" alt="DaunPOS"/></div>
+        <div>
+          <div style="font-size:24px;font-weight:800;letter-spacing:-0.02em;">DaunPOS</div>
+          <div style="font-size:12px;color:#A6E244;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;">Company Profile &amp; Product Pitch Deck · v2.8.1</div>
+        </div>
+      </div>
+
+      <h1 class="cover-h1">Satu Kasir.<br/><span>Tiga Bisnis.</span></h1>
+      <p class="cover-sub">
+        Aplikasi kasir pintar <strong>100% offline-first</strong> untuk UMKM Indonesia yang beradaptasi otomatis bagi bisnis <strong>Kuliner (F&amp;B)</strong>, <strong>Retail &amp; Grosir</strong>, hingga <strong>Jasa &amp; Layanan</strong>.
+      </p>
+
+      <div class="cover-badges">
+        <span class="cover-badge">100% Data Lokal</span>
+        <span class="cover-badge">QRIS &amp; Notif Suara</span>
+        <span class="cover-badge">Scan Barcode Kamera</span>
+        <span class="cover-badge">Struk &amp; WA PDF</span>
+        <span class="cover-badge">Kalender Jasa</span>
+      </div>
+
+      <div class="cover-meta">
+        <div>
+          <strong>Ahmad Asri Zalmi</strong>
+          Founder &amp; Product Architect · Asri Digital
+        </div>
+        <div style="text-align:right;">
+          <strong>asridigital.com/daunpos</strong>
+          ahmadasrizalmi@gmail.com
+        </div>
+      </div>
+    </div>
+
+    <div class="photo-frame" style="height:540px;">
+      <img src="assets/flow-composite-hero.webp" alt="DaunPOS Hero Tablet & Phone Showcase"/>
+      <div class="photo-caption">DaunPOS v2.8.1 · Tampilan Nyata Tablet Split-Screen &amp; Phone Splash Opsi B</div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 2: MASALAH UMKM ==================== -->
+<section class="slide" style="background:var(--bg-light);">
+  <div class="s-top">
+    <span class="s-kicker">01 · Latar Belakang &amp; Masalah</span>
+    <div class="s-brand-mini"><img src="../Logo daunPOS small.jpg" alt=""/> DaunPOS</div>
+  </div>
+  <div class="s-body">
+    <h2 class="title">Kenapa Banyak UMKM Kesulitan dengan <span>Aplikasi Kasir Saat Ini?</span></h2>
+    <p class="lead">Dari 64+ juta UMKM Indonesia, mayoritas masih mencatat manual atau terjebak aplikasi kasir berbasis cloud yang mahal dan tidak fleksibel di lapangan.</p>
+
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:28px;">
+      <div class="card">
+        <div class="icon-box" style="background:linear-gradient(135deg,#EF5350,#C62828);">1</div>
+        <h3 style="margin-top:16px;font-size:17px;font-weight:800;">Ketergantungan Internet</h3>
+        <p style="margin-top:8px;font-size:13.5px;line-height:1.55;color:var(--ink-soft);">Saat sinyal lemah atau server cloud gangguan, kasir ikut lumpuh dan antrean pelanggan menumpuk.</p>
+      </div>
+      <div class="card">
+        <div class="icon-box" style="background:linear-gradient(135deg,#FB8C00,#E65100);">2</div>
+        <h3 style="margin-top:16px;font-size:17px;font-weight:800;">Biaya Bulanan &amp; Alat Mahal</h3>
+        <p style="margin-top:8px;font-size:13.5px;line-height:1.55;color:var(--ink-soft);">Biaya langganan per outlet ditambah keharusan beli scanner barcode eksternal membebani margin UMKM.</p>
+      </div>
+      <div class="card">
+        <div class="icon-box" style="background:linear-gradient(135deg,#5C6BC0,#283593);">3</div>
+        <h3 style="margin-top:16px;font-size:17px;font-weight:800;">Satu Pola Kaku (Tidak Adaptif)</h3>
+        <p style="margin-top:8px;font-size:13.5px;line-height:1.55;color:var(--ink-soft);">Bisnis kuliner dipaksa mengisi stok yang mengganggu, sementara bisnis jasa tak punya invoice DP &amp; kalender.</p>
+      </div>
+      <div class="card">
+        <div class="icon-box" style="background:linear-gradient(135deg,#26A69A,#00695C);">4</div>
+        <h3 style="margin-top:16px;font-size:17px;font-weight:800;">Rawan Bukti QRIS Palsu</h3>
+        <p style="margin-top:8px;font-size:13.5px;line-height:1.55;color:var(--ink-soft);">Kasir sibuk sering kesulitan mengecek apakah transfer/QRIS benar-benar masuk ke rekening pemilik.</p>
+      </div>
+    </div>
+
+    <div class="card card-green" style="margin-top:22px;display:flex;justify-content:space-between;align-items:center;padding:20px 28px;">
+      <div>
+        <div style="font-size:12px;font-weight:800;color:var(--green-deep);text-transform:uppercase;letter-spacing:0.08em;">Peluang Pasar Indonesia</div>
+        <div style="font-size:20px;font-weight:800;margin-top:4px;">UMKM butuh kasir cepat di HP Android yang langsung kerja tanpa internet &amp; tanpa ribet.</div>
+      </div>
+      <div style="display:flex;gap:26px;text-align:center;">
+        <div><div style="font-size:28px;font-weight:800;color:var(--green-deep);">64 Jt+</div><div style="font-size:11.5px;color:var(--ink-soft);font-weight:700;">Unit UMKM RI</div></div>
+        <div><div style="font-size:28px;font-weight:800;color:var(--green-deep);">3 Sektor</div><div style="font-size:11.5px;color:var(--ink-soft);font-weight:700;">F&amp;B · Retail · Jasa</div></div>
+        <div><div style="font-size:28px;font-weight:800;color:var(--green-deep);">100%</div><div style="font-size:11.5px;color:var(--ink-soft);font-weight:700;">Offline-First</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="s-footer">
+    <span><strong>DaunPOS</strong> by Asri Digital · Ahmad Asri Zalmi</span>
+    <span>asridigital.com/daunpos · Slide 2 / 12</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 3: SOLUSI & ARSITEKTUR ==================== -->
+<section class="slide">
+  <div class="s-top">
+    <span class="s-kicker">02 · Solusi DaunPOS</span>
+    <div class="s-brand-mini"><img src="../Logo daunPOS small.jpg" alt=""/> DaunPOS</div>
+  </div>
+  <div class="s-body">
+    <h2 class="title">Arsitektur <span>Offline-First 3-in-1</span> dengan Pengalaman Modern</h2>
+    <p class="lead">Cukup pilih kategori usaha saat setup awal—seluruh tampilan kasir, pengaturan meja/pelanggan, laporan, hingga struk langsung menyesuaikan secara otomatis.</p>
+
+    <div style="display:grid;grid-template-columns:1.1fr 0.9fr;gap:28px;margin-top:20px;flex:1;align-items:center;">
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="card card-green" style="display:flex;gap:16px;align-items:center;">
+          <div class="icon-box">01</div>
+          <div>
+            <h4 style="font-size:16px;font-weight:800;">100% Data Lokal &amp; Multi-Workspace</h4>
+            <p style="font-size:13px;color:var(--ink-soft);margin-top:3px;">Database Room SQLite terisolasi per toko di perangkat. Cepat 0ms, tetap operasional tanpa kuota, mendukung backup &amp; restore JSON instan.</p>
+          </div>
+        </div>
+        <div class="card" style="display:flex;gap:16px;align-items:center;">
+          <div class="icon-box">02</div>
+          <div>
+            <h4 style="font-size:16px;font-weight:800;">Adaptif untuk Kuliner, Retail &amp; Jasa</h4>
+            <p style="font-size:13px;color:var(--ink-soft);margin-top:3px;">Satu aplikasi, tiga alur kerja spesialis: manajemen meja &amp; dapur (F&amp;B), barcode kamera &amp; mesin promo (Retail), serta invoice DP &amp; kalender jadwal (Jasa).</p>
+          </div>
+        </div>
+        <div class="card" style="display:flex;gap:16px;align-items:center;">
+          <div class="icon-box">03</div>
+          <div>
+            <h4 style="font-size:16px;font-weight:800;">Otomatisasi Pembayaran &amp; Bukti Digital</h4>
+            <p style="font-size:13px;color:var(--ink-soft);margin-top:3px;">QRIS Dinamis nominal otomatis + pembaca notifikasi bank universal bersuara (TTS Indonesia) + kirim struk PDF langsung ke WhatsApp pelanggan.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="photo-frame" style="height:465px;background:#F3F8F1;">
+        <img src="../qa-v281/framed/framed-01-hero-tablet-phone.png" alt="Tablet & Phone 3D DaunPOS"/>
+        <div class="photo-caption">Tampilan Nyata Aplikasi · Tablet Landscape &amp; Phone Splash Opsi B</div>
+      </div>
+    </div>
+  </div>
+  <div class="s-footer">
+    <span><strong>DaunPOS</strong> by Asri Digital · Ahmad Asri Zalmi</span>
+    <span>asridigital.com/daunpos · Slide 3 / 12</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 4: MODE 1 KULINER ==================== -->
+<section class="slide" style="background:var(--bg-light);">
+  <div class="s-top">
+    <span class="s-kicker">03 · Kategori Bisnis 1 · Kuliner &amp; F&amp;B</span>
+    <div class="s-brand-mini"><img src="../Logo daunPOS small.jpg" alt=""/> DaunPOS</div>
+  </div>
+  <div class="s-body">
+    <div style="display:grid;grid-template-columns:1fr 1.05fr;gap:34px;flex:1;align-items:center;">
+      <div>
+        <span class="tag-pill">Dummy Project: Kopi &amp; Dapur Daun</span>
+        <h2 class="title" style="margin-top:12px;">Kasir Cepat untuk <span>Kafe, Resto &amp; Warung</span></h2>
+        <p class="lead">Dirancang agar barista dan kasir kuliner melayani antrean sibuk dalam hitungan detik tanpa terganggu isian yang tidak relevan.</p>
+        <ul class="feature-list">
+          <li><span class="check-dot">✓</span><span><strong>Manajemen Meja Kustom (CRUD):</strong> Bebas tambah/edit daftar meja (Indoor, Outdoor, VIP, Take Away) sesuai tata ruang restoran.</span></li>
+          <li><span class="check-dot">✓</span><span><strong>Stok Bahan Opsional:</strong> Fitur pelacakan stok bisa dimatikan di mode Kuliner agar kasir tidak terhambat saat menu dibuat segar.</span></li>
+          <li><span class="check-dot">✓</span><span><strong>Catatan Pesanan &amp; Pajak PB1:</strong> Catat permintaan khusus per item (<em>less sugar, pedas sedang</em>) dan hitung pajak otomatis.</span></li>
+          <li><span class="check-dot">✓</span><span><strong>Struk Thermal 58mm/80mm Presisi:</strong> Header logo toko terpusat rapi + cetak otomatis via Bluetooth tanpa jeda.</span></li>
+        </ul>
+      </div>
+      <div class="photo-frame" style="height:495px;">
+        <img src="../qa-v281/framed/framed-02-kuliner-dual-phone.png" alt="Kuliner F&B Dual Phone Mockup"/>
+        <div class="photo-caption">Screenshot Nyata · Kasir Kuliner Berfoto &amp; Tinjau Pesanan (Kopi &amp; Dapur Daun)</div>
+      </div>
+    </div>
+  </div>
+  <div class="s-footer">
+    <span><strong>DaunPOS</strong> by Asri Digital · Ahmad Asri Zalmi</span>
+    <span>asridigital.com/daunpos · Slide 4 / 12</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 5: MODE 2 RETAIL & BARCODE ==================== -->
+<section class="slide">
+  <div class="s-top">
+    <span class="s-kicker">04 · Kategori Bisnis 2 · Retail &amp; Grosir</span>
+    <div class="s-brand-mini"><img src="../Logo daunPOS small.jpg" alt=""/> DaunPOS</div>
+  </div>
+  <div class="s-body">
+    <div style="display:grid;grid-template-columns:1.05fr 1fr;gap:32px;flex:1;align-items:center;">
+      <div style="display:flex;flex-direction:column;gap:12px;height:495px;">
+        <div class="photo-frame" style="flex:1.45;">
+          <img src="../qa-v281/framed/framed-03-retail-barcode-promo.png" alt="Retail POS & Multi-Promo Dual Phone"/>
+          <div class="photo-caption">Screenshot Nyata · Kasir Retail EAN-13 + Mesin Promo Multi-Skema</div>
+        </div>
+        <div class="photo-frame" style="flex:0.85;">
+          <img src="assets/02-retail-scan-barcode.webp" alt="Adegan Scan Barcode Kamera HP" style="object-position:center 28%;"/>
+          <div class="photo-caption">Scan Barcode Kamera HP Offline (Tanpa Alat Scanner Tambahan)</div>
+        </div>
+      </div>
+      <div>
+        <span class="tag-pill">Dummy Project: Asri Mart Retail &amp; Grosir</span>
+        <h2 class="title" style="margin-top:12px;"><span>Scan Barcode Kamera</span> &amp; Mesin Promo Multi-Skema</h2>
+        <p class="lead">Ubah HP Android biasa menjadi mesin kasir minimarket lengkap—tanpa perlu membeli barcode scanner eksternal.</p>
+        <ul class="feature-list">
+          <li><span class="check-dot">✓</span><span><strong>Scanner Barcode Kamera Offline:</strong> Pindai EAN-13, Code128, hingga QR langsung di kolom pencarian kasir &amp; form tambah produk.</span></li>
+          <li><span class="check-dot">✓</span><span><strong>Tipe Pelanggan Kustom (CRUD):</strong> Kelola segmen <em>Umum, Member, Reseller, Grosir</em> yang terhubung otomatis dengan promo.</span></li>
+          <li><span class="check-dot">✓</span><span><strong>Mesin Promo 5 Skema Lengkap:</strong> Diskon %, Potongan Rp, Harga Paket Bundling, Beli X Gratis Y, dan Harga Grosir Bertingkat.</span></li>
+          <li><span class="check-dot">✓</span><span><strong>Kontrol Stok &amp; HPP Real-Time:</strong> Pantau margin laba kotor serta peringatan stok menipis secara otomatis.</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="s-footer">
+    <span><strong>DaunPOS</strong> by Asri Digital · Ahmad Asri Zalmi</span>
+    <span>asridigital.com/daunpos · Slide 5 / 12</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 6: MODE 3 JASA & KALENDER ==================== -->
+<section class="slide" style="background:var(--bg-light);">
+  <div class="s-top">
+    <span class="s-kicker">05 · Kategori Bisnis 3 · Jasa &amp; Layanan</span>
+    <div class="s-brand-mini"><img src="../Logo daunPOS small.jpg" alt=""/> DaunPOS</div>
+  </div>
+  <div class="s-body">
+    <div style="display:grid;grid-template-columns:1fr 1.05fr;gap:32px;flex:1;align-items:center;">
+      <div>
+        <span class="tag-pill">Dummy Project: Asri Digital &amp; Home Service Studio</span>
+        <h2 class="title" style="margin-top:12px;">Invoice DP &amp; <span>Kalender Jadwal Interaktif</span></h2>
+        <p class="lead">Ideal untuk servis AC, bengkel, laundry, studio kreatif, katering, hingga kontraktor yang bekerja berdasarkan jadwal dan termin pembayaran.</p>
+        <ul class="feature-list">
+          <li><span class="check-dot">✓</span><span><strong>Kalender Bulanan Berwarna (Non-Popup):</strong> Tampilan tab terintegrasi layaknya Google Calendar dengan titik warna pembeda status pelanggan (Baru, Repeat Order, Prioritas).</span></li>
+          <li><span class="check-dot">✓</span><span><strong>Navigasi Google Maps 1-Ketuk:</strong> Simpan tautan lokasi pelanggan langsung di invoice dan buka rute peta saat teknisi berangkat.</span></li>
+          <li><span class="check-dot">✓</span><span><strong>Sistem DP &amp; Pelunasan Bertahap:</strong> Catat uang muka (DP), sisa tagihan otomatis, serta status pengerjaan (Pending, Proses, Selesai).</span></li>
+          <li><span class="check-dot">✓</span><span><strong>Invoice &amp; Kwitansi PDF Profesional:</strong> Lengkap dengan logo usaha &amp; kirim langsung ke WhatsApp klien.</span></li>
+        </ul>
+      </div>
+      <div class="photo-frame" style="height:495px;">
+        <img src="../qa-v281/framed/framed-04-jasa-kalender-dual.png" alt="Mode Jasa & Kalender Jadwal Berwarna"/>
+        <div class="photo-caption">Screenshot Nyata · Kasir Jasa &amp; Kalender Jadwal Berwarna + Google Maps</div>
+      </div>
+    </div>
+  </div>
+  <div class="s-footer">
+    <span><strong>DaunPOS</strong> by Asri Digital · Ahmad Asri Zalmi</span>
+    <span>asridigital.com/daunpos · Slide 6 / 12</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 7: QRIS DINAMIS & NOTIF SUARA ==================== -->
+<section class="slide">
+  <div class="s-top">
+    <span class="s-kicker">06 · Otomatisasi Pembayaran Cerdas</span>
+    <div class="s-brand-mini"><img src="../Logo daunPOS small.jpg" alt=""/> DaunPOS</div>
+  </div>
+  <div class="s-body">
+    <div style="display:grid;grid-template-columns:1.05fr 1fr;gap:34px;flex:1;align-items:center;">
+      <div style="display:flex;flex-direction:column;gap:12px;height:495px;">
+        <div class="photo-frame" style="flex:1.45;">
+          <img src="../qa-v281/framed/framed-05-qris-settings-dual.png" alt="QRIS Dinamis Asli & Settings Hub"/>
+          <div class="photo-caption">Screenshot Nyata · QRIS Dinamis Nominal Otomatis + Settings Hub 1-Layar</div>
+        </div>
+        <div class="photo-frame" style="flex:0.85;">
+          <img src="assets/05-qris-notif-suara.webp" alt="QRIS Dinamis dan Notif Suara"/>
+          <div class="photo-caption">Notif Suara Kasir Otomatis (Universal Bank &amp; Merchant)</div>
+        </div>
+      </div>
+      <div>
+        <h2 class="title"><span>QRIS Dinamis</span> &amp; Pembaca Notif Suara Universal</h2>
+        <p class="lead">Cegah kesalahan input nominal dan hentikan risiko bukti transfer palsu dengan verifikasi otomatis berbasis notifikasi perangkat.</p>
+        <ul class="feature-list">
+          <li><span class="check-dot">✓</span><span><strong>Konversi QRIS Statis → Dinamis:</strong> Cukup masukkan QRIS merchant toko sekali, nominal belanja otomatis tertanam di kode QR setiap transaksi.</span></li>
+          <li><span class="check-dot">✓</span><span><strong>Dukungan Universal Semua Bank &amp; Merchant:</strong> Kompatibel dengan BSI Mobile, BYOND, BSI Merchant, BCA, Livin' Mandiri, BRI, GoPay, DANA Bisnis, Shopee Partner, dll.</span></li>
+          <li><span class="check-dot">✓</span><span><strong>Strict Privacy Blacklist:</strong> Secara ketat memblokir pembacaan dari WhatsApp, Telegram, SMS, Email, &amp; OTP demi privasi penuh.</span></li>
+          <li><span class="check-dot">✓</span><span><strong>Notifikasi Suara (Audio TTS Offline):</strong> HP langsung bersuara lantang: <em>"Pembayaran masuk delapan puluh delapan ribu rupiah"</em> saat lunas.</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="s-footer">
+    <span><strong>DaunPOS</strong> by Asri Digital · Ahmad Asri Zalmi</span>
+    <span>asridigital.com/daunpos · Slide 7 / 12</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 8: STRUK THERMAL & WHATSAPP PDF ==================== -->
+<section class="slide" style="background:var(--bg-light);">
+  <div class="s-top">
+    <span class="s-kicker">07 · Branding Struk &amp; WhatsApp Otomatis</span>
+    <div class="s-brand-mini"><img src="../Logo daunPOS small.jpg" alt=""/> DaunPOS</div>
+  </div>
+  <div class="s-body">
+    <h2 class="title">Struk Thermal Presisi &amp; <span>Kirim Invoice PDF via WhatsApp</span></h2>
+    <p class="lead">Bangun kepercayaan pelanggan lewat identitas brand toko sendiri di struk cetak maupun dokumen PDF digital yang dikirim dalam 1 ketukan.</p>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:20px;flex:1;">
+      <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
+        <div>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div class="icon-box">PDF</div>
+            <h3 style="font-size:20px;font-weight:800;">WhatsApp PDF + Template Pesan CRUD</h3>
+          </div>
+          <ul class="feature-list">
+            <li><span class="check-dot">✓</span><span><strong>Input Nomor WA &amp; Email Sejak Checkout:</strong> Klik tombol WhatsApp langsung terbuka ke chat pelanggan tanpa input nomor ulang.</span></li>
+            <li><span class="check-dot">✓</span><span><strong>Lampiran PDF Tajam + Hyperlink Aktif:</strong> Bukan gambar buram—berupa dokumen PDF profesional dengan link aktif <em>asridigital.com/daunpos</em>.</span></li>
+            <li><span class="check-dot">✓</span><span><strong>Template Pesan Kustom (CRUD):</strong> Gunakan tag dinamis <code>{nama}</code>, <code>{toko}</code>, <code>{total}</code>, <code>{metode}</code> dengan auto-copy caption.</span></li>
+          </ul>
+        </div>
+        <div style="margin-top:14px;background:#EEF7E6;border:1px solid #CFE5BC;border-radius:14px;padding:12px 14px;font-size:12.5px;color:#1D4E22;line-height:1.45;">
+          <strong>Contoh Pesan Otomatis:</strong> "Halo Kak Rina Kartika, terima kasih telah berbelanja di Kopi &amp; Dapur Daun. Total Rp88.000 (QRIS). Terlampir struk digital (PDF) pesanan Anda."
+        </div>
+      </div>
+
+      <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
+        <div>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div class="icon-box">58</div>
+            <h3 style="font-size:20px;font-weight:800;">Struk Thermal &amp; Logo Usaha Sendiri</h3>
+          </div>
+          <ul class="feature-list">
+            <li><span class="check-dot">✓</span><span><strong>CRUD Logo Bisnis di Pengaturan:</strong> Unggah logo toko sendiri—tampil otomatis di header PDF, preview struk, &amp; cetak monochrome thermal.</span></li>
+            <li><span class="check-dot">✓</span><span><strong>Engine Centering 58mm/80mm Akurat:</strong> Perhitungan lebar karakter double-width presisi sehingga nama toko selalu rapi di tengah kertas.</span></li>
+            <li><span class="check-dot">✓</span><span><strong>Kustomisasi Baris Header &amp; Footer:</strong> Bebas atur alamat, akun IG, catatan garansi, serta opsi cetak otomatis setelah lunas.</span></li>
+          </ul>
+        </div>
+        <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;">
+          <span class="tag-pill">Bluetooth ESC/POS</span>
+          <span class="tag-pill">Kertas 58mm &amp; 80mm</span>
+          <span class="tag-pill">Logo Usaha Kustom</span>
+          <span class="tag-pill">Zero Watermark Header</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="s-footer">
+    <span><strong>DaunPOS</strong> by Asri Digital · Ahmad Asri Zalmi</span>
+    <span>asridigital.com/daunpos · Slide 8 / 12</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 9: LAPORAN ANALITIK & SETTINGS HUB ==================== -->
+<section class="slide">
+  <div class="s-top">
+    <span class="s-kicker">08 · Analitik Bisnis &amp; Pengaturan Ringkas</span>
+    <div class="s-brand-mini"><img src="../Logo daunPOS small.jpg" alt=""/> DaunPOS</div>
+  </div>
+  <div class="s-body">
+    <h2 class="title">Laporan <span>Custom Tanggal</span>, Database Pelanggan &amp; Settings Hub</h2>
+    <p class="lead">Ubah data transaksi harian menjadi wawasan bisnis nyata—dilengkapi halaman pengaturan 1-layar yang rapi tanpa scroll panjang.</p>
+
+    <div style="display:grid;grid-template-columns:1.12fr 0.88fr;gap:26px;margin-top:18px;flex:1;align-items:center;">
+      <div class="photo-frame" style="height:455px;">
+        <img src="../qa-v281/framed/framed-06-laporan-menu-dual.png" alt="Laporan Penjualan & Manajemen Menu Nyata"/>
+        <div class="photo-caption">Screenshot Nyata · Laporan Penjualan Custom Tanggal &amp; Manajemen Menu</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="card card-green">
+          <h4 style="font-size:16px;font-weight:800;color:var(--green-deep);">Filter Periode Fleksibel + Custom Tanggal</h4>
+          <p style="font-size:13.5px;color:var(--ink-soft);margin-top:5px;line-height:1.5;">Pindah cepat antara <strong>Hari Ini, Minggu Ini, Bulan Ini</strong>, hingga <strong>Rentang Tanggal Custom (30 Hari / 90 Hari / Tahunan)</strong> tanpa batas.</p>
+        </div>
+        <div class="card">
+          <h4 style="font-size:16px;font-weight:800;">Top 5 Produk Terlaris &amp; Database Pelanggan</h4>
+          <p style="font-size:13.5px;color:var(--ink-soft);margin-top:5px;line-height:1.5;">Analisa jam tersibuk, margin laba kotor, rincian metode bayar, dan <strong>Export CSV Database Pelanggan</strong> (Nama, WhatsApp, Email).</p>
+        </div>
+        <div class="card">
+          <h4 style="font-size:16px;font-weight:800;">Pengaturan 1-Layar &amp; Backup JSON</h4>
+          <p style="font-size:13.5px;color:var(--ink-soft);margin-top:5px;line-height:1.5;">Seluruh pengaturan (Profil &amp; Logo, Printer, QRIS, Audio TTS, WA Template, Promo, Meja/Tier) tertata rapi dalam 1 layar tanpa scroll panjang.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="s-footer">
+    <span><strong>DaunPOS</strong> by Asri Digital · Ahmad Asri Zalmi</span>
+    <span>asridigital.com/daunpos · Slide 9 / 12</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 10: KEUNGGULAN KOMPETITIF ==================== -->
+<section class="slide" style="background:var(--bg-light);">
+  <div class="s-top">
+    <span class="s-kicker">09 · Keunggulan Kompetitif</span>
+    <div class="s-brand-mini"><img src="../Logo daunPOS small.jpg" alt=""/> DaunPOS</div>
+  </div>
+  <div class="s-body">
+    <h2 class="title">Mengapa UMKM Memilih <span>DaunPOS</span>?</h2>
+    <p class="lead">Perbandingan langsung nilai tambah DaunPOS dibandingkan aplikasi POS cloud berlangganan dan pencatatan manual.</p>
+
+    <table class="cmp">
+      <thead>
+        <tr>
+          <th style="width:28%;">Aspek / Fitur Kunci</th>
+          <th class="daun" style="width:28%;">DaunPOS (v2.8.1)</th>
+          <th style="width:22%;">POS Cloud Konvensional</th>
+          <th style="width:22%;">Buku / Kasir Manual</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Ketergantungan Internet</strong></td>
+          <td class="daun">100% Offline-First · Jalan tanpa sinyal</td>
+          <td>Butuh internet stabil terus-menerus</td>
+          <td>Offline (tidak terdigitalisasi)</td>
+        </tr>
+        <tr>
+          <td><strong>Adaptasi Kategori Usaha</strong></td>
+          <td class="daun">3-in-1 (Kuliner, Retail, Jasa + Kalender)</td>
+          <td>Umumnya 1 pola kaku / app terpisah</td>
+          <td>Tidak terstruktur</td>
+        </tr>
+        <tr>
+          <td><strong>Scan Barcode Produk</strong></td>
+          <td class="daun">Kamera HP langsung (GRATIS, offline)</td>
+          <td>Sering wajib beli alat scanner eksternal</td>
+          <td>Tidak ada</td>
+        </tr>
+        <tr>
+          <td><strong>Verifikasi QRIS &amp; Suara</strong></td>
+          <td class="daun">QRIS Dinamis + Notif Suara Semua Bank</td>
+          <td>Umumnya terikat 1 payment gateway</td>
+          <td>Cek manual rawan penipuan</td>
+        </tr>
+        <tr>
+          <td><strong>Struk Digital WhatsApp</strong></td>
+          <td class="daun">PDF Hyperlink + Pesan CRUD Otomatis</td>
+          <td>Biasanya berbayar (add-on WA blast)</td>
+          <td>Tidak ada</td>
+        </tr>
+        <tr>
+          <td><strong>Biaya &amp; Privasi Data</strong></td>
+          <td class="daun">Gratis Mulai · Data 100% milik merchant</td>
+          <td>Langganan bulanan per outlet tinggi</td>
+          <td>Rawan hilang / salah hitung</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="s-footer">
+    <span><strong>DaunPOS</strong> by Asri Digital · Ahmad Asri Zalmi</span>
+    <span>asridigital.com/daunpos · Slide 10 / 12</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 11: MODEL BISNIS & ROADMAP ==================== -->
+<section class="slide">
+  <div class="s-top">
+    <span class="s-kicker">10 · Model Bisnis &amp; Roadmap</span>
+    <div class="s-brand-mini"><img src="../Logo daunPOS small.jpg" alt=""/> DaunPOS</div>
+  </div>
+  <div class="s-body">
+    <h2 class="title">Model Monetisasi <span>Freemium</span> &amp; Peta Jalan Pengembangan</h2>
+    <p class="lead">Strategi adopsi rendah hambatan untuk mempercepat pertumbuhan pengguna UMKM sekaligus membuka pendapatan berkelanjutan.</p>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px;margin-top:18px;">
+      <div class="card">
+        <span class="tag-pill">Tier 1 · Akuisisi Massal</span>
+        <h3 style="margin-top:12px;font-size:20px;font-weight:800;">DaunPOS Gratis</h3>
+        <p style="margin-top:6px;font-size:13px;color:var(--ink-soft);line-height:1.5;">Kasir inti offline, cetak struk thermal, QRIS dinamis, WA PDF, barcode kamera, &amp; laporan standar untuk 1 workspace aktif.</p>
+      </div>
+      <div class="card card-green">
+        <span class="tag-pill" style="background:#2F7D32;color:#FFF;border-color:#2F7D32;">Tier 2 · Monetisasi Utama</span>
+        <h3 style="margin-top:12px;font-size:20px;font-weight:800;">DaunPOS Pro</h3>
+        <p style="margin-top:6px;font-size:13px;color:var(--ink-soft);line-height:1.5;">Multi-Workspace (banyak usaha dalam 1 HP), analitik lanjutan &amp; export lengkap, promo tak terbatas, bebas iklan, &amp; kustomisasi branding penuh.</p>
+      </div>
+      <div class="card">
+        <span class="tag-pill">Tier 3 · B2B &amp; Kemitraan</span>
+        <h3 style="margin-top:12px;font-size:20px;font-weight:800;">Enterprise / White-Label</h3>
+        <p style="margin-top:6px;font-size:13px;color:var(--ink-soft);line-height:1.5;">Kemitraan komunitas UMKM, koperasi, franchise kuliner/retail, dan bundling hardware printer thermal siap pakai.</p>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:18px;padding:18px 24px;">
+      <div style="font-size:13px;font-weight:800;color:var(--green-deep);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:12px;">Roadmap Produk 2026–2027</div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;">
+        <div style="border-left:3px solid #2F7D32;padding-left:12px;">
+          <div style="font-size:12px;font-weight:800;color:var(--green-deep);">FASE 1 · SELESAI (v2.8)</div>
+          <div style="font-size:13.5px;font-weight:800;margin-top:3px;">Core 3-in-1 Offline</div>
+          <div style="font-size:12px;color:var(--ink-soft);margin-top:3px;">QRIS suara, barcode kamera, 5 promo, kalender jasa, WA PDF.</div>
+        </div>
+        <div style="border-left:3px solid #58AE3A;padding-left:12px;">
+          <div style="font-size:12px;font-weight:800;color:var(--green-mid);">FASE 2 · RILIS PUBLIK</div>
+          <div style="font-size:13.5px;font-weight:800;margin-top:3px;">Google Play &amp; Billing</div>
+          <div style="font-size:12px;color:var(--ink-soft);margin-top:3px;">Distribusi Play Store, aktivasi paket Pro &amp; onboarding 3 kategori.</div>
+        </div>
+        <div style="border-left:3px solid #93C83E;padding-left:12px;">
+          <div style="font-size:12px;font-weight:800;color:#5D8C1C;">FASE 3 · EKSPANSI</div>
+          <div style="font-size:13.5px;font-weight:800;margin-top:3px;">Hybrid Cloud Sync</div>
+          <div style="font-size:12px;color:var(--ink-soft);margin-top:3px;">Sinkronisasi cabang opsional &amp; dashboard pemantauan owner.</div>
+        </div>
+        <div style="border-left:3px solid #B6D888;padding-left:12px;">
+          <div style="font-size:12px;font-weight:800;color:#6E8B45;">FASE 4 · EKOSISTEM</div>
+          <div style="font-size:13.5px;font-weight:800;margin-top:3px;">Katalog &amp; Keuangan</div>
+          <div style="font-size:12px;color:var(--ink-soft);margin-top:3px;">Katalog pemesanan online WA, laporan laba-rugi &amp; pembukuan UMKM.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="s-footer">
+    <span><strong>DaunPOS</strong> by Asri Digital · Ahmad Asri Zalmi</span>
+    <span>asridigital.com/daunpos · Slide 11 / 12</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 12: FOUNDER & KONTAK ==================== -->
+<section class="slide cover-slide">
+  <svg class="silk-bg" viewBox="0 0 1280 720" preserveAspectRatio="none">
+    <rect width="1280" height="720" fill="url(#c1Glow)"/>
+    <path d="M -80 680 C 220 510, 420 540, 690 290 C 900 95, 1080 20, 1360 -40 L 1360 150 C 1100 220, 940 310, 740 490 C 490 715, 220 710, -80 780 Z"
+          fill="url(#c1Ribbon)" stroke="rgba(166,226,68,0.28)" stroke-width="1.5"/>
+  </svg>
+
+  <div style="flex:1;padding:56px 64px;display:grid;grid-template-columns:1.15fr 0.85fr;gap:48px;align-items:center;position:relative;z-index:5;">
+    <div>
+      <div class="cover-logo-row">
+        <div class="cover-logo-box"><img src="../Logo daunPOS small.jpg" alt="DaunPOS"/></div>
+        <div>
+          <div style="font-size:22px;font-weight:800;">DaunPOS · Asri Digital</div>
+          <div style="font-size:12px;color:#A6E244;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;">Mari Bertumbuh Bersama UMKM Indonesia</div>
+        </div>
+      </div>
+
+      <h2 style="font-size:46px;font-weight:800;line-height:1.12;letter-spacing:-0.025em;">
+        Siap Mencoba Demo &amp;<br/><span style="color:#A6E244;">Kolaborasi Strategis?</span>
+      </h2>
+      <p style="margin-top:16px;font-size:16px;line-height:1.6;color:rgba(232,245,235,0.85);max-width:580px;">
+        Kami terbuka untuk kemitraan distribusi UMKM, kolaborasi ekosistem pembayaran &amp; perangkat keras, serta investasi pengembangan produk.
+      </p>
+
+      <div style="margin-top:28px;display:flex;gap:12px;flex-wrap:wrap;">
+        <span style="background:linear-gradient(135deg,#B4E95A,#86C82E);color:#0B1D12;padding:12px 22px;border-radius:999px;font-weight:800;font-size:14.5px;">https://asridigital.com/daunpos</span>
+        <span style="background:rgba(255,255,255,0.10);border:1px solid rgba(255,255,255,0.25);color:#FFFFFF;padding:12px 22px;border-radius:999px;font-weight:700;font-size:14.5px;">APK v2.8.1 &amp; 3 Dummy Project Siap Uji</span>
+      </div>
+    </div>
+
+    <div style="background:rgba(255,255,255,0.08);border:1.5px solid rgba(166,226,68,0.34);border-radius:26px;padding:30px 32px;backdrop-filter:blur(10px);">
+      <div style="font-size:12px;font-weight:800;color:#A6E244;letter-spacing:0.12em;text-transform:uppercase;">Founder &amp; Kontak Resmi</div>
+      <div style="font-size:28px;font-weight:800;margin-top:8px;color:#FFFFFF;">Ahmad Asri Zalmi</div>
+      <div style="font-size:14px;color:rgba(232,245,235,0.8);margin-top:4px;">Founder &amp; Product Architect · Asri Digital</div>
+
+      <div style="margin-top:24px;display:flex;flex-direction:column;gap:14px;font-size:14.5px;">
+        <div style="padding:12px 16px;background:rgba(255,255,255,0.07);border-radius:14px;">
+          <div style="font-size:11px;color:#A6E244;font-weight:700;text-transform:uppercase;">Website Produk</div>
+          <div style="font-weight:700;margin-top:2px;">https://asridigital.com/daunpos</div>
+        </div>
+        <div style="padding:12px 16px;background:rgba(255,255,255,0.07);border-radius:14px;">
+          <div style="font-size:11px;color:#A6E244;font-weight:700;text-transform:uppercase;">Website Perusahaan</div>
+          <div style="font-weight:700;margin-top:2px;">https://asridigital.com</div>
+        </div>
+        <div style="padding:12px 16px;background:rgba(255,255,255,0.07);border-radius:14px;">
+          <div style="font-size:11px;color:#A6E244;font-weight:700;text-transform:uppercase;">Email Resmi</div>
+          <div style="font-weight:700;margin-top:2px;">ahmadasrizalmi@gmail.com</div>
+        </div>
+        <div style="padding:12px 16px;background:rgba(255,255,255,0.07);border-radius:14px;">
+          <div style="font-size:11px;color:#A6E244;font-weight:700;text-transform:uppercase;">Basis Operasional</div>
+          <div style="font-weight:700;margin-top:2px;">Yogyakarta, Indonesia</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</body>
+</html>

@@ -298,4 +298,138 @@ class BankNotificationParserTest {
         )
         assertNull("Event yang sudah dikonsumsi tidak boleh cocok lagi", afterConsume)
     }
+
+    @Test
+    fun testBsiMerchantAndByondRealWorldFormats() {
+        // Reversed order: "Berhasil!" sebelum "QRIS"
+        val bsiReversed = BankNotificationParser.parseNotification(
+            packageName = "com.bankbsi.merchant",
+            title = "Berhasil!",
+            text = "QRIS Rp 25.000 dari BUDI SANTOSO"
+        )
+        assertNotNull("BSI Merchant format 'Berhasil! QRIS Rp 25.000' harus terbaca", bsiReversed)
+        assertEquals(25000, bsiReversed?.amount)
+        assertEquals("BSI Merchant", bsiReversed?.bankName)
+
+        // Format dengan "Nominal: 15.000" tanpa prefix Rp
+        val bsiNominalColon = BankNotificationParser.parseNotification(
+            packageName = "com.bankbsi.merchant",
+            title = "Transaksi QRIS Berhasil",
+            text = "Pembayaran diterima. Nominal: 15.000 dari Pelanggan"
+        )
+        assertNotNull("BSI Merchant dengan 'Nominal: 15.000' harus terbaca", bsiNominalColon)
+        assertEquals(15000, bsiNominalColon?.amount)
+
+        // Format dengan "Biaya admin Rp 0" sebelum nominal transaksi
+        val bsiWithZeroAdmin = BankNotificationParser.parseNotification(
+            packageName = "com.bankbsi.merchant",
+            title = "Pembayaran QRIS",
+            text = "Biaya admin Rp 0. Pembayaran QRIS Rp 42.000 berhasil diterima"
+        )
+        assertNotNull("Biaya admin Rp 0 tidak boleh menggagalkan ekstraksi nominal transaksi", bsiWithZeroAdmin)
+        assertEquals(42000, bsiWithZeroAdmin?.amount)
+
+        // Format dengan saldo awal sebelum nominal transaksi
+        val withBalancePrefix = BankNotificationParser.parseNotification(
+            packageName = "com.bankbsi.merchant",
+            title = "BSI Merchant",
+            text = "Saldo Rp 1.500.000 · Pembayaran QRIS Rp 30.000 berhasil"
+        )
+        assertNotNull("Nominal transaksi harus diprioritaskan di atas nominal saldo", withBalancePrefix)
+        assertEquals(30000, withBalancePrefix?.amount)
+
+        // Format merchant yang mengandung kata "pembelian"
+        val merchantPembelian = BankNotificationParser.parseNotification(
+            packageName = "com.bankbsi.merchant",
+            title = "BSI Merchant",
+            text = "Pembayaran QRIS untuk pembelian Rp 55.000 berhasil diterima"
+        )
+        assertNotNull("Notifikasi merchant QRIS dengan kata 'pembelian' harus diterima", merchantPembelian)
+        assertEquals(55000, merchantPembelian?.amount)
+
+        // BYOND by BSI package asli Play Store (co.id.bankbsi.superapp) & "Transfer dari"
+        val byondSuperapp = BankNotificationParser.parseNotification(
+            packageName = "co.id.bankbsi.superapp",
+            title = "BYOND by BSI",
+            text = "Transfer dari AHMAD sebesar Rp 75.000"
+        )
+        assertNotNull("BYOND by BSI 'Transfer dari' harus terbaca", byondSuperapp)
+        assertEquals(75000, byondSuperapp?.amount)
+        assertEquals("BYOND by BSI", byondSuperapp?.bankName)
+
+        // Livin' Merchant package asli Play Store (tanpa titik: id.bmri.livinmerchant)
+        val livinMerchant = BankNotificationParser.parseNotification(
+            packageName = "id.bmri.livinmerchant",
+            title = "Livin' Merchant",
+            text = "Pembayaran Rp 18.000 berhasil"
+        )
+        assertNotNull("Livin' Merchant package asli harus terbaca", livinMerchant)
+        assertEquals(18000, livinMerchant?.amount)
+        assertEquals("Livin' Merchant", livinMerchant?.bankName)
+    }
+
+    @Test
+    fun testEwalletCasualIndonesianCopyAndPromoRejection() {
+        val danaBertambah = BankNotificationParser.parseNotification(
+            packageName = "id.dana",
+            title = "DANA",
+            text = "Saldo kamu bertambah Rp 20.000 dari RINA"
+        )
+        assertNotNull("DANA 'Saldo kamu bertambah' harus terbaca", danaBertambah)
+        assertEquals(20000, danaBertambah?.amount)
+
+        val gopayDapet = BankNotificationParser.parseNotification(
+            packageName = "com.gojek.gopay",
+            title = "GoPay",
+            text = "Kamu dapet Rp10.000 dari ANDI"
+        )
+        assertNotNull("GoPay 'Kamu dapet' harus terbaca", gopayDapet)
+        assertEquals(10000, gopayDapet?.amount)
+
+        val merchantPromo = BankNotificationParser.parseNotification(
+            packageName = "com.bankbsi.merchant",
+            title = "Promo Spesial QRIS",
+            text = "Dapatkan cashback Rp 25.000 untuk transaksi QRIS berhasil bulan ini"
+        )
+        assertNull("Promo cashback merchant tetap harus ditolak", merchantPromo)
+    }
+
+    @Test
+    fun testByondMerchantBsiWithoutRpOrThousandSeparator() {
+        // Kasus nyata dari screenshot: "Pembayaran QRIS BSI" / "5 diterima BSI, Alhamdulillah"
+        val bsiFiveRupiah = BankNotificationParser.parseNotification(
+            packageName = "id.co.bankbsi.byondmerchant",
+            title = "Pembayaran QRIS BSI",
+            text = "5 diterima BSI, Alhamdulillah"
+        )
+        assertNotNull("Notifikasi BSI '5 diterima BSI, Alhamdulillah' tanpa Rp harus terbaca", bsiFiveRupiah)
+        assertEquals(5, bsiFiveRupiah?.amount)
+        assertEquals("BYOND Merchant", bsiFiveRupiah?.bankName)
+
+        // Nominal 10000 tanpa titik ribuan dan tanpa Rp
+        val bsiTenThousandPlain = BankNotificationParser.parseNotification(
+            packageName = "id.co.bankbsi.byondmerchant",
+            title = "Pembayaran QRIS BSI",
+            text = "10000 diterima BSI, Alhamdulillah"
+        )
+        assertNotNull("Notifikasi BSI '10000 diterima BSI' tanpa Rp & titik harus terbaca", bsiTenThousandPlain)
+        assertEquals(10000, bsiTenThousandPlain?.amount)
+
+        // Nominal 10.000 dengan titik ribuan tanpa Rp
+        val bsiTenThousandFormatted = BankNotificationParser.parseNotification(
+            packageName = "com.bankbsi.merchant",
+            title = "Pembayaran QRIS BSI",
+            text = "10.000 diterima BSI, Alhamdulillah"
+        )
+        assertNotNull("Notifikasi BSI '10.000 diterima BSI' harus terbaca", bsiTenThousandFormatted)
+        assertEquals(10000, bsiTenThousandFormatted?.amount)
+
+        // Pastikan jam (04.41) tidak pernah disalahartikan sebagai nominal jika tidak ada nominal
+        val onlyTimestamp = BankNotificationParser.parseNotification(
+            packageName = "com.bankbsi.merchant",
+            title = "Pembayaran QRIS BSI 04.41",
+            text = "Transaksi selesai"
+        )
+        assertNull("Jam 04.41 tidak boleh dibaca sebagai nominal pembayaran", onlyTimestamp)
+    }
 }

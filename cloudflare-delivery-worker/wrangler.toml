@@ -1,0 +1,22 @@
+name = "asridigital-delivery"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+account_id = "6c18d33071f75f4fa94fc308a1fd4bd8"
+
+routes = [
+  { pattern = "dl.asridigital.com", custom_domain = true }
+]
+
+[[kv_namespaces]]
+binding = "DELIVERY_KV"
+id = "ab89b40ac68248178733a800bf696a2a"
+
+[vars]
+MAIL_FROM_EMAIL = "halo@asridigital.com"
+MAIL_FROM_NAME = "Asri Digital"
+# WhatsApp Cloud API resmi (Meta). Token TIDAK ditaruh di sini:
+#   npx wrangler secret put WA_ACCESS_TOKEN
+WA_PHONE_NUMBER_ID = ""
+WA_TEMPLATE_NAME = "kirim_file_pesanan"
+WA_TEMPLATE_LANG = "id"
+WA_GRAPH_VERSION = "v23.0"

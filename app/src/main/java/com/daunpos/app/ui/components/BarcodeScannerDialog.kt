@@ -89,6 +89,13 @@ fun BarcodeScannerDialog(
     var handledOnce by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
+    DisposableEffect(Unit) {
+        com.daunpos.app.data.security.AuditCameraManager.isExternalCameraBusy = true
+        onDispose {
+            com.daunpos.app.data.security.AuditCameraManager.isExternalCameraBusy = false
+        }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->

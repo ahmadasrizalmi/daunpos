@@ -20,6 +20,7 @@ class PaymentNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        PaymentNotificationBridge.ensureHydrated(applicationContext)
         PaymentNotificationBridge.setConnected(true)
         Log.i(TAG, "PaymentNotificationListenerService connected")
     }
@@ -43,6 +44,8 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         if (!PaymentNotificationBridge.isServiceConnected.value) {
             PaymentNotificationBridge.setConnected(true)
         }
+        // Catat heartbeat OS tanpa membaca isi/extras notifikasi apa pun (tetap menjaga privasi)
+        PaymentNotificationBridge.recordHeartbeat(applicationContext)
 
         val packageName = sbn.packageName ?: return
 
@@ -55,7 +58,12 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         val universalMode = prefs.getBoolean("universal_notif_mode", true)
         val audioEnabled = prefs.getBoolean("audio_notif_enabled", true)
 
-        if (!BankNotificationParser.isAllowedPackage(packageName, universalMode)) {
+        val appRule = PaymentNotificationBridge.getMonitoredRule(packageName)
+        val allowed = when {
+            appRule != null -> appRule.enabled
+            else -> BankNotificationParser.isAllowedPackage(packageName, universalMode)
+        }
+        if (!allowed) {
             return
         }
 
@@ -65,11 +73,6 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         val textLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
             ?.mapNotNull { it?.toString()?.trim()?.takeIf { line -> line.isNotEmpty() } }
             .orEmpty()
-
-        val isGroupSummary = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
-        if (isGroupSummary && textLines.isEmpty()) {
-            return
-        }
 
         // Ekstrak seluruh field teks notifikasi secara aman (menghindari ClassCastException pada SpannableString)
         val titleParts = listOfNotNull(
@@ -82,6 +85,7 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
             extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
             extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
+            extras.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
             extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
             textLines.forEach(::add)
             notification.tickerText?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
@@ -94,12 +98,30 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         }
         val text = bodyParts.joinToString(" | ")
 
-        if (title.isBlank() && text.isBlank()) return
+        // Hanya lewati group summary kosong yang tidak punya teks atau angka (hindari drop notifikasi tunggal FCM/OneSignal)
+        val isGroupSummary = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
+        if (title.isBlank() && text.isBlank()) {
+            if (BankNotificationParser.isKnownBankPackage(packageName) && !isGroupSummary) {
+                PaymentNotificationBridge.recordDiagnostic(
+                    NotificationDiagnosticEntry(
+                        packageName = packageName,
+                        title = "(Kosong / Tersedaksi OS)",
+                        text = "Notifikasi diterima tanpa teks (cek visibilitas layar kunci / izin notifikasi sensitif Android 15)",
+                        status = "IGNORED_EMPTY"
+                    )
+                )
+            }
+            return
+        }
+        if (isGroupSummary && textLines.isEmpty() && BankNotificationParser.extractAmount("$title $text") == null) {
+            return
+        }
 
         val result = BankNotificationParser.parseNotificationWithStatus(
             packageName = packageName,
             title = title,
-            text = text
+            text = text,
+            appRule = appRule
         )
 
         val event = result.event

@@ -64,7 +64,7 @@ import com.daunpos.app.ui.theme.GreenSoft
 import com.daunpos.app.ui.theme.Ink
 import com.daunpos.app.ui.theme.InkSoft
 import com.daunpos.app.ui.theme.Line
-import com.daunpos.app.ui.theme.isTablet
+import com.daunpos.app.ui.theme.isExpandedTablet
 
 @Composable
 fun ReceiptCustomizationScreen(
@@ -73,7 +73,7 @@ fun ReceiptCustomizationScreen(
     onOpenPricing: () -> Unit = {}
 ) {
     val config = LocalConfiguration.current
-    val isTablet = config.isTablet
+    val isTablet = config.isExpandedTablet
 
     val settings by vm.receiptSettings.collectAsState()
 
@@ -128,28 +128,35 @@ fun ReceiptCustomizationScreen(
         }
 
         if (isTablet) {
-            // Tablet Dual-Pane Layout
+            // Tablet Landscape Dual-Pane (Compact + Sticky Save CTA)
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(24.dp),
-                horizontalArrangement = Arrangement.spacedBy(24.dp)
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Form Column
+                // Form Column with Sticky Bottom Save Button
                 Column(
                     modifier = Modifier
-                        .weight(0.55f)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                        .weight(0.54f)
+                        .fillMaxHeight()
                 ) {
-                    ReceiptFormContent(
-                        line1 = line1, onLine1 = { line1 = it },
-                        line2 = line2, onLine2 = { line2 = it },
-                        line3 = line3, onLine3 = { line3 = it },
-                        footer = footer, onFooter = { footer = it },
-                        taxRate = taxRate, onTaxRate = { taxRate = it }
-                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        ReceiptFormContent(
+                            line1 = line1, onLine1 = { line1 = it },
+                            line2 = line2, onLine2 = { line2 = it },
+                            line3 = line3, onLine3 = { line3 = it },
+                            footer = footer, onFooter = { footer = it },
+                            taxRate = taxRate, onTaxRate = { taxRate = it }
+                        )
+                    }
 
+                    Spacer(Modifier.height(10.dp))
                     Button(
                         onClick = {
                             vm.updateReceiptSettings(currentSettings)
@@ -157,25 +164,26 @@ fun ReceiptCustomizationScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Green),
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
-                        Text("Simpan Pengaturan Struk", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("Simpan Pengaturan Struk", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     }
                 }
 
-                // Live Preview Column
+                // Live Preview Column (scrollable on short Landscape heights)
                 Box(
                     modifier = Modifier
-                        .weight(0.45f)
+                        .weight(0.46f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .background(Color(0xFFE9EDE6))
-                        .padding(20.dp),
-                    contentAlignment = Alignment.Center
+                        .verticalScroll(rememberScrollState())
+                        .padding(14.dp),
+                    contentAlignment = Alignment.TopCenter
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Live Preview Struk Thermal", style = MaterialTheme.typography.titleMedium, color = Ink, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(14.dp))
+                        Text("Live Preview Struk Thermal", style = MaterialTheme.typography.titleSmall, color = Ink, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
                         ReceiptPreview(tx = sampleTx, settings = currentSettings)
                     }
                 }

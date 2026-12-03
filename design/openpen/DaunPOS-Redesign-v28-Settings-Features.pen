@@ -1,0 +1,106 @@
+{
+  "version": "2.21",
+  "appName": "OpenPen Studio",
+  "title": "DaunPOS v2.8 UI/UX Redesign & Feature Mockups",
+  "screens": [
+    {
+      "id": "v28_settings_a",
+      "name": "01A \u00b7 Pengaturan Hub (REKOMENDASI)",
+      "x": 0,
+      "y": 0,
+      "width": 393,
+      "height": 852,
+      "fill": "#F5F6F7"
+    },
+    {
+      "id": "v28_settings_b",
+      "name": "01B \u00b7 Pengaturan Top Tabs",
+      "x": 450,
+      "y": 0,
+      "width": 393,
+      "height": 852,
+      "fill": "#F5F6F7"
+    },
+    {
+      "id": "v28_settings_c",
+      "name": "01C \u00b7 Pengaturan Accordion",
+      "x": 900,
+      "y": 0,
+      "width": 393,
+      "height": 852,
+      "fill": "#F5F6F7"
+    },
+    {
+      "id": "v28_jasa_cal_a",
+      "name": "02A \u00b7 Jasa Kalender Month Grid (REKOMENDASI)",
+      "x": 0,
+      "y": 960,
+      "width": 393,
+      "height": 852,
+      "fill": "#F5F6F7"
+    },
+    {
+      "id": "v28_jasa_cal_b",
+      "name": "02B \u00b7 Jasa Kalender Week Strip",
+      "x": 450,
+      "y": 960,
+      "width": 393,
+      "height": 852,
+      "fill": "#F5F6F7"
+    },
+    {
+      "id": "v28_barcode_cam",
+      "name": "03A \u00b7 Retail Kamera Scan Barcode (REKOMENDASI)",
+      "x": 0,
+      "y": 1920,
+      "width": 393,
+      "height": 852,
+      "fill": "#101713"
+    },
+    {
+      "id": "v28_retail_promo",
+      "name": "03B \u00b7 Retail CRUD Tipe Pelanggan & Promo",
+      "x": 450,
+      "y": 1920,
+      "width": 393,
+      "height": 852,
+      "fill": "#F5F6F7"
+    },
+    {
+      "id": "v28_fnb_tables",
+      "name": "03C \u00b7 F&B CRUD Meja & Stok Opsional",
+      "x": 900,
+      "y": 1920,
+      "width": 393,
+      "height": 852,
+      "fill": "#F5F6F7"
+    },
+    {
+      "id": "v28_notif_audio",
+      "name": "04A \u00b7 Auto-Notif Universal & Audio TTS",
+      "x": 0,
+      "y": 2880,
+      "width": 393,
+      "height": 852,
+      "fill": "#F5F6F7"
+    },
+    {
+      "id": "v28_wa_template",
+      "name": "04B \u00b7 CRUD Template Pesan WhatsApp",
+      "x": 450,
+      "y": 2880,
+      "width": 393,
+      "height": 852,
+      "fill": "#F5F6F7"
+    },
+    {
+      "id": "v28_report_custom",
+      "name": "04C \u00b7 Laporan Tahun & Custom Tanggal",
+      "x": 900,
+      "y": 2880,
+      "width": 393,
+      "height": 852,
+      "fill": "#F5F6F7"
+    }
+  ]
+}

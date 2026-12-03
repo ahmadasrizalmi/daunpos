@@ -1,0 +1,30 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="business_workspaces">[{"id": "demokuliner", "storeName": "Kopi &amp; Dapur Daun", "category": "FNB", "createdAt": 1795584104849}, {"id": "demoretail", "storeName": "Asri Mart Retail &amp; Grosir", "category": "RETAIL", "createdAt": 1795584105849}, {"id": "demojasa", "storeName": "Asri Service &amp; Digital Studio", "category": "SERVICE", "createdAt": 1795584106849}]</string>
+    <string name="active_business_id">demojasa</string>
+    <boolean name="universal_notif_mode" value="true" />
+    <boolean name="audio_notif_enabled" value="true" />
+    <boolean name="fnb_track_stock_demokuliner" value="false" />
+    <string name="fnb_tables_demokuliner">["Take Away", "Meja 01", "Meja 02", "Meja 03", "Outdoor 01", "Meja VIP"]</string>
+    <string name="retail_tiers_demoretail">["Pelanggan Umum", "Member", "Reseller", "Grosir"]</string>
+    <string name="promo_rules_demoretail">[{"id": "PRM-MEM10", "name": "Diskon Member 10%", "type": "PERCENT_DISCOUNT", "isActive": true, "targetCustomerTier": "Member", "targetProductId": "", "targetProductName": "", "discountPercent": 10, "discountAmount": 0, "minSpend": 50000, "requiredQty": 1, "rewardName": "", "rewardQty": 1, "bundleItems": [], "bundlePrice": 0}, {"id": "PRM-BNDL1", "name": "Paket Kopi + Susu Rp50rb", "type": "BUNDLE_PRICE", "isActive": true, "targetCustomerTier": "Semua", "targetProductId": "", "targetProductName": "", "discountPercent": 0, "discountAmount": 0, "minSpend": 0, "requiredQty": 1, "rewardName": "", "rewardQty": 1, "bundleItems": [{"productId": "ret_01", "productName": "Kopi Bubuk Robusta 250g", "quantity": 1}, {"productId": "ret_04", "productName": "Susu UHT Full Cream 1L", "quantity": 1}], "bundlePrice": 50000}, {"id": "PRM-B3G1", "name": "Beli 3 Susu UHT Gratis 1", "type": "BUY_X_GET_Y", "isActive": true, "targetCustomerTier": "Semua", "targetProductId": "ret_04", "targetProductName": "Susu UHT Full Cream 1L", "discountPercent": 0, "discountAmount": 0, "minSpend": 0, "requiredQty": 3, "rewardName": "Susu UHT 250ml Gratis", "rewardQty": 1, "bundleItems": [], "bundlePrice": 0}]</string>
+    <string name="wa_template_demokuliner">Halo Kak {nama},
+
+Terima kasih sudah berbelanja di {toko} senilai {total} ({metode}). Berikut terlampir struk digital (PDF) pesanan Anda.
+No. Struk: {invoice}</string>
+    <string name="wa_template_demoretail">Halo Kak {nama},
+
+Terima kasih sudah berbelanja di {toko} senilai {total} ({metode}). Berikut terlampir struk digital (PDF) pesanan Anda.
+No. Struk: {invoice}</string>
+    <string name="wa_template_demojasa">Halo Kak {nama},
+
+Terima kasih sudah berbelanja di {toko} senilai {total} ({metode}). Berikut terlampir struk digital (PDF) pesanan Anda.
+No. Struk: {invoice}</string>
+    <int name="next_invoice_demokuliner" value="5" />
+    <int name="next_invoice_demoretail" value="3" />
+    <int name="next_invoice_demojasa" value="5" />
+    <boolean name="printer_connected" value="true" />
+    <string name="printer_name">RPP02N Thermal 58mm</string>
+    <string name="printer_address">DC:0D:30:88:4A:12</string>
+    <string name="printer_scan_type">Bluetooth</string>
+</map>

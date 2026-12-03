@@ -20,12 +20,23 @@ val Configuration.windowWidthClass: WindowWidthClass
         else -> WindowWidthClass.EXPANDED
     }
 
-/** True when the current app window has enough width for a multi-pane/tablet layout. */
+/** True when the current app window is at least Medium (>= 600 dp, e.g. Tablet Portrait or Landscape). */
 val Configuration.isTablet: Boolean
     get() = windowWidthClass != WindowWidthClass.COMPACT
 
+/**
+ * True when the current app window has enough horizontal width (>= 840 dp, e.g. Tablet Landscape)
+ * for multi-pane / 2-column / 3-column side-by-side layouts without squishing content.
+ * Tablet Portrait (600-839 dp / MEDIUM) should use spacious single-pane layouts instead.
+ */
+val Configuration.isExpandedTablet: Boolean
+    get() = windowWidthClass == WindowWidthClass.EXPANDED
+
 @Composable
 fun isTabletDevice(): Boolean = LocalConfiguration.current.isTablet
+
+@Composable
+fun isExpandedTabletDevice(): Boolean = LocalConfiguration.current.isExpandedTablet
 
 @Composable
 fun currentWindowWidthClass(): WindowWidthClass = LocalConfiguration.current.windowWidthClass

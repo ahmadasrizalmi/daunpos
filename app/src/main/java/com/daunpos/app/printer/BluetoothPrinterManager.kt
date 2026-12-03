@@ -12,6 +12,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -55,7 +56,7 @@ class BluetoothPrinterManager(private val context: Context) {
             when (intent?.action) {
                 BluetoothDevice.ACTION_FOUND -> {
                     val device: BluetoothDevice? =
-                        intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+                        IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
                     if (device != null && !device.name.isNullOrBlank()) {
                         _state.update { s ->
                             if (s.discovered.any { it.address == device.address }) s
@@ -186,6 +187,23 @@ class BluetoothPrinterManager(private val context: Context) {
                 os.flush()
                 _state.update { it.copy(printing = false) }
                 onDone(true)
+            } catch (e: IOException) {
+                try {
+                    outputStream?.close()
+                    socket?.close()
+                } catch (_: Exception) {
+                }
+                outputStream = null
+                socket = null
+                _state.update {
+                    it.copy(
+                        printing = false,
+                        connected = false,
+                        deviceName = "",
+                        error = "Koneksi printer terputus (${e.message ?: "perangkat tidak merespon"}). Hubungkan ulang."
+                    )
+                }
+                onDone(false)
             } catch (e: Exception) {
                 _state.update { it.copy(printing = false, error = "Gagal mencetak: ${e.message}") }
                 onDone(false)

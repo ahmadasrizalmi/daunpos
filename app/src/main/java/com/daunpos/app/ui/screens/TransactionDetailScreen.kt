@@ -2,9 +2,11 @@ package com.daunpos.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -68,7 +70,7 @@ import com.daunpos.app.ui.theme.GreenSoft
 import com.daunpos.app.ui.theme.Ink
 import com.daunpos.app.ui.theme.InkSoft
 import com.daunpos.app.ui.theme.Line
-import com.daunpos.app.ui.theme.isTablet
+import com.daunpos.app.ui.theme.isExpandedTablet
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -82,7 +84,7 @@ fun TransactionDetailScreen(
 ) {
     val context = LocalContext.current
     val config = LocalConfiguration.current
-    val isTablet = config.isTablet
+    val isTablet = config.isExpandedTablet
     val scope = rememberCoroutineScope()
 
     val transactions by vm.transactions.collectAsState()
@@ -167,27 +169,28 @@ fun TransactionDetailScreen(
         }
 
         if (isTablet) {
-            // Tablet Dual-Pane
+            // Tablet Landscape Dual-Pane (Compact 1-screen fit)
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(24.dp),
-                horizontalArrangement = Arrangement.spacedBy(24.dp)
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // Left Column: Details & Items
                 Column(
                     modifier = Modifier
                         .weight(0.55f)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     com.daunpos.app.ui.components.HeroFinancialCard(
                         modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 20.dp
+                        cornerRadius = 16.dp,
+                        contentPadding = PaddingValues(14.dp)
                     ) {
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(tx.id, style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                                Text(tx.id, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.width(10.dp))
                                 Box(
                                     modifier = Modifier
@@ -198,10 +201,10 @@ fun TransactionDetailScreen(
                                     Text(tx.tableNumber, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
-                            Spacer(Modifier.height(4.dp))
-                            Text(time, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFB7DFC8))
-                            Spacer(Modifier.height(10.dp))
-                            Text(formatRupiah(tx.total), style = MaterialTheme.typography.displayMedium, color = Color.White, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(2.dp))
+                            Text(time, style = MaterialTheme.typography.bodySmall, color = Color(0xFFB7DFC8))
+                            Spacer(Modifier.height(6.dp))
+                            Text(formatRupiah(tx.total), style = MaterialTheme.typography.headlineLarge, color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -209,10 +212,10 @@ fun TransactionDetailScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(Color.White)
-                            .border(1.dp, Line, RoundedCornerShape(18.dp))
-                            .padding(18.dp)
+                            .border(1.dp, Line, RoundedCornerShape(16.dp))
+                            .padding(14.dp)
                     ) {
                         Column {
                             Text("Rincian Item", style = MaterialTheme.typography.titleMedium, color = Ink, fontWeight = FontWeight.Bold)
@@ -246,7 +249,7 @@ fun TransactionDetailScreen(
                     // Action buttons
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(
-                            onClick = { vm.printReceipt(tx) },
+                            onClick = { vm.printReceipt(tx, isReprint = true) },
                             modifier = Modifier.weight(1f).height(50.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = GreenDeep),
                             shape = RoundedCornerShape(14.dp)
@@ -277,13 +280,15 @@ fun TransactionDetailScreen(
                             Text("Batalkan Transaksi (Otorisasi Pemilik)", color = Danger, fontWeight = FontWeight.SemiBold)
                         }
                     }
+                    Spacer(Modifier.height(16.dp))
                 }
 
-                // Right Column: Thermal receipt preview
+                // Right Column: Thermal receipt preview (scrollable on short Landscape heights)
                 Box(
                     modifier = Modifier
                         .weight(0.45f)
-                        .fillMaxSize(),
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
                     contentAlignment = Alignment.Center
                 ) {
                     ReceiptPreview(tx = tx, settings = settings)
@@ -376,7 +381,7 @@ fun TransactionDetailScreen(
                 // Actions
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
-                        onClick = { vm.printReceipt(tx) },
+                        onClick = { vm.printReceipt(tx, isReprint = true) },
                         modifier = Modifier.weight(1f).height(50.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = GreenDeep),
                         shape = RoundedCornerShape(14.dp)
@@ -412,20 +417,73 @@ fun TransactionDetailScreen(
     }
 
     if (showCancelDialog) {
+        val presetReasons = remember {
+            listOf(
+                "Salah input item",
+                "Pelanggan ganti pesanan",
+                "Salah metode bayar",
+                "Tes transaksi"
+            )
+        }
+        var cancelReason by remember { mutableStateOf("") }
+
         AlertDialog(
             onDismissRequest = { showCancelDialog = false; ownerPin = ""; pinError = null },
-            title = { Text("Otorisasi Pemilik (Owner PIN)") },
+            title = { Text("Batalkan Transaksi (Otorisasi Pemilik)") },
             text = {
-                Column {
-                    Text("Pembatalan transaksi memerlukan verifikasi PIN pemilik yang terdaftar.", style = MaterialTheme.typography.bodyMedium, color = InkSoft)
-                    Spacer(Modifier.height(12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Pilih atau tulis alasan pembatalan agar tercatat di Log Audit (membedakan salah input vs kecurangan).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkSoft
+                    )
+                    presetReasons.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowItems.forEach { preset ->
+                                val selected = cancelReason.equals(preset, ignoreCase = true)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (selected) GreenSoft else Bg)
+                                        .border(1.dp, if (selected) GreenDeep else Line, RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            cancelReason = preset
+                                            pinError = null
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        preset,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) GreenDeep else Ink,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = cancelReason,
+                        onValueChange = { cancelReason = it; pinError = null },
+                        label = { Text("Alasan Pembatalan (Wajib)") },
+                        placeholder = { Text("Mis. salah ketik jumlah / batal beli") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     OutlinedTextField(
                         value = ownerPin,
-                        onValueChange = { if (it.length <= 6 && it.all { c -> c.isDigit() }) ownerPin = it },
+                        onValueChange = { if (it.length <= 6 && it.all { c -> c.isDigit() }) { ownerPin = it; pinError = null } },
                         label = { Text("PIN Pemilik (4–6 digit)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         singleLine = true,
-                        isError = pinError != null
+                        isError = pinError != null,
+                        modifier = Modifier.fillMaxWidth()
                     )
                     if (pinError != null) {
                         Text(pinError ?: "", color = Danger, style = MaterialTheme.typography.labelSmall)
@@ -435,10 +493,14 @@ fun TransactionDetailScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        if (cancelReason.trim().length < 3) {
+                            pinError = "Isi alasan pembatalan terlebih dahulu (min. 3 karakter)."
+                            return@Button
+                        }
                         scope.launch {
                             val valid = vm.verifyOwnerPin(ownerPin)
                             if (valid) {
-                                vm.cancelTransaction(tx.id)
+                                vm.cancelTransaction(tx.id, cancelReason.trim())
                                 showCancelDialog = false
                                 ownerPin = ""
                                 pinError = null

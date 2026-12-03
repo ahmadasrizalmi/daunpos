@@ -47,18 +47,42 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
     val activeBusinessId: StateFlow<String?> = repository.activeBusinessId
     val universalNotifMode: StateFlow<Boolean> = settingsStore.universalNotifMode
     val audioNotifEnabled: StateFlow<Boolean> = settingsStore.audioNotifEnabled
+    val webhookEnabled: StateFlow<Boolean> = settingsStore.webhookEnabled
+    val webhookUrl: StateFlow<String> = settingsStore.webhookUrl
+    val webhookApiKey: StateFlow<String> = settingsStore.webhookApiKey
+    val webhookWhatsAppEnabled: StateFlow<Boolean> = settingsStore.webhookWhatsAppEnabled
+    val telegramSyncToken: StateFlow<String> = settingsStore.telegramSyncToken
+    val telegramChatTitle: StateFlow<String> = settingsStore.telegramChatTitle
+
+    private val _lastWebhookStatus = MutableStateFlow<String?>(null)
+    val lastWebhookStatus: StateFlow<String?> = _lastWebhookStatus.asStateFlow()
     val fnbTrackStock: StateFlow<Boolean> = settingsStore.fnbTrackStock
     val fnbBarcodeEnabled: StateFlow<Boolean> = settingsStore.fnbBarcodeEnabled
     val barcodeFormat: StateFlow<com.daunpos.app.data.barcode.BarcodeFormatOption> = settingsStore.barcodeFormat
     val barcodePrefix: StateFlow<String> = settingsStore.barcodePrefix
     val onlineBarcodeLookupEnabled: StateFlow<Boolean> = settingsStore.onlineBarcodeLookupEnabled
     val ownerLockConfig: StateFlow<com.daunpos.app.data.security.OwnerLockConfig> = settingsStore.ownerLockConfig
+    val hasOwnerRecoveryPhrase: StateFlow<Boolean> = settingsStore.hasOwnerRecoveryPhrase
+    val isCashierMode: StateFlow<Boolean> = settingsStore.isCashierMode
+    val activeCashierName: StateFlow<String> = settingsStore.activeCashierName
 
     private val auditLogger = com.daunpos.app.data.security.ActivityAuditLogger(
         java.io.File(application.filesDir, "audit")
     )
     private val _auditLogs = MutableStateFlow<List<com.daunpos.app.data.security.ActivityAuditEntry>>(emptyList())
     val auditLogs: StateFlow<List<com.daunpos.app.data.security.ActivityAuditEntry>> = _auditLogs.asStateFlow()
+
+    @Volatile
+    private var consecutivePinFailures: Int = 0
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            com.daunpos.app.data.security.ActivityAuditLogger.cleanupExpiredPhotos(
+                photosRootDir = com.daunpos.app.data.security.AuditCameraManager.photosRootDir(application),
+                retentionDays = settingsStore.ownerLockConfig.value.retentionDays
+            )
+        }
+    }
 
     private val offlineBarcodeCatalog = com.daunpos.app.data.barcode.OfflineBarcodeCatalog(
         java.io.File(application.filesDir, "catalog")
@@ -302,9 +326,24 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
         user
     }
 
-    suspend fun verifyOwnerPin(pin: String): Boolean = withContext(Dispatchers.Default) {
-        repository.authenticate("owner", pin) != null
-    }
+    suspend fun verifyOwnerPin(pin: String, attemptedAreaLabel: String = "Otorisasi Pemilik"): Boolean =
+        withContext(Dispatchers.Default) {
+            val lock = ownerLockConfig.value
+            val ok = (lock.hasPinConfigured && lock.verifyPin(pin)) ||
+                repository.authenticate("owner", pin) != null
+            if (ok) {
+                consecutivePinFailures = 0
+            } else {
+                consecutivePinFailures++
+                recordAudit(
+                    action = com.daunpos.app.data.security.AuditAction.PIN_ACCESS_DENIED,
+                    summary = "Percobaan salah PIN pada $attemptedAreaLabel (ke-$consecutivePinFailures)",
+                    detail = "Akses otorisasi ditolak otomatis",
+                    forceSelfie = consecutivePinFailures >= 2
+                )
+            }
+            ok
+        }
 
     suspend fun changeCurrentUserPin(newPin: String): Boolean = withContext(Dispatchers.IO) {
         val user = _currentUser.value ?: return@withContext false
@@ -331,7 +370,17 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setDiscount(amount: Int) {
-        _discount.value = FinancialPolicy.normalizeDiscount(amount, cartSubtotal)
+        val normalized = FinancialPolicy.normalizeDiscount(amount, cartSubtotal)
+        val prev = _discount.value
+        _discount.value = normalized
+        if (normalized > 0 && normalized != prev) {
+            recordAudit(
+                action = com.daunpos.app.data.security.AuditAction.MANUAL_DISCOUNT,
+                summary = "Diskon manual diterapkan",
+                detail = "Subtotal: ${com.daunpos.app.data.formatRupiah(cartSubtotal)} · Diskon baru: ${com.daunpos.app.data.formatRupiah(normalized)}",
+                amount = normalized
+            )
+        }
     }
 
     // ---------- Cart ----------
@@ -381,12 +430,32 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun removeFromCart(productId: String) {
+        val removed = _cart.value.find { it.product.id == productId }
         _cart.update { current -> current.filterNot { it.product.id == productId } }
+        if (removed != null) {
+            recordAudit(
+                action = com.daunpos.app.data.security.AuditAction.ITEM_VOID,
+                summary = "Hapus item keranjang: ${removed.quantity}x ${removed.product.name}",
+                detail = "Meja/Tujuan: ${selectedTable.value}",
+                amount = removed.product.price * removed.quantity
+            )
+        }
     }
 
-    fun clearCart() {
+    fun clearCart(userInitiated: Boolean = true) {
+        val snapshot = _cart.value
         _cart.value = emptyList()
         _discount.value = 0
+        if (userInitiated && snapshot.isNotEmpty()) {
+            val totalRemoved = snapshot.sumOf { it.product.price * it.quantity }
+            val qtyRemoved = snapshot.sumOf { it.quantity }
+            recordAudit(
+                action = com.daunpos.app.data.security.AuditAction.ITEM_VOID,
+                summary = "Kosongkan keranjang ($qtyRemoved item)",
+                detail = snapshot.take(3).joinToString(", ") { "${it.quantity}x ${it.product.name}" },
+                amount = totalRemoved
+            )
+        }
     }
 
     fun updateItemNote(productId: String, note: String) {
@@ -644,9 +713,28 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
                 )
                 _lastTransaction.value = tx
                 if (receiptSettings.value.autoPrint && bluetoothState.value.connected) {
-                    printReceipt(tx)
+                    printReceipt(tx, isReprint = false)
                 }
-                clearCart()
+                if (webhookEnabled.value && webhookUrl.value.isNotBlank() &&
+                    (tx.customerEmail.contains("@") ||
+                        (webhookWhatsAppEnabled.value && tx.customerPhone.any { it.isDigit() }))
+                ) {
+                    triggerDigitalDeliveryWebhook(tx)
+                }
+                val tgToken = telegramSyncToken.value
+                if (tgToken.isNotBlank()) {
+                    val storeNameNow = storeProfile.value.storeName.ifBlank { "Toko DaunPOS" }
+                    val cashierNow = if (isCashierMode.value) activeCashierName.value else "Pemilik"
+                    viewModelScope.launch {
+                        com.daunpos.app.data.TelegramMonitorClient.pushSale(
+                            syncToken = tgToken,
+                            storeName = storeNameNow,
+                            tx = tx,
+                            cashierName = cashierNow
+                        )
+                    }
+                }
+                clearCart(userInitiated = false)
                 onSuccess(tx.id)
             } catch (error: Exception) {
                 onError(error.message ?: "Transaksi gagal disimpan. Keranjang tetap dipertahankan.")
@@ -657,16 +745,34 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
     fun getTransaction(id: String): Transaction? =
         _lastTransaction.value?.takeIf { it.id == id } ?: transactions.value.find { it.id == id }
 
-    fun cancelTransaction(id: String) {
+    fun cancelTransaction(id: String, reason: String = "") {
         val tx = transactions.value.find { it.id == id }
         val restoreStock = InventoryPolicy.tracksStock(storeProfile.value.businessCategory, fnbTrackStock.value)
+        val cleanReason = reason.trim().ifBlank { "Tanpa keterangan" }
         viewModelScope.launch { repository.cancelTransaction(id, restoreStock) }
         recordAudit(
             action = com.daunpos.app.data.security.AuditAction.TRANSACTION_CANCELLED,
             summary = "Pembatalan nota $id",
-            detail = if (tx != null) "Metode: ${tx.paymentMethod.label} · ${tx.items.sumOf { it.quantity }} item" else "Transaksi dibatalkan",
+            detail = if (tx != null) "Alasan: $cleanReason · Metode: ${tx.paymentMethod.label} · ${tx.items.sumOf { it.quantity }} item" else "Alasan: $cleanReason",
             amount = tx?.total
         )
+        val tgToken = telegramSyncToken.value
+        if (tgToken.isNotBlank()) {
+            val storeNameNow = storeProfile.value.storeName.ifBlank { "Toko DaunPOS" }
+            val cashierNow = if (isCashierMode.value) activeCashierName.value else "Pemilik"
+            viewModelScope.launch {
+                com.daunpos.app.data.TelegramMonitorClient.pushVoidOrAudit(
+                    syncToken = tgToken,
+                    storeName = storeNameNow,
+                    type = "VOID",
+                    orderId = id,
+                    summary = "Pembatalan nota $id",
+                    detail = "Alasan: $cleanReason",
+                    amount = tx?.total,
+                    cashierName = cashierNow
+                )
+            }
+        }
     }
 
     fun createServiceInvoice(
@@ -739,7 +845,7 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
                     cashReceived = cashReceived,
                     verifiedNonCash = verifiedNonCash
                 )
-                clearCart()
+                clearCart(userInitiated = false)
                 onSuccess(invoice.id)
             } catch (error: Exception) {
                 onError(error.message ?: "Invoice gagal dibuat. Keranjang tetap dipertahankan.")
@@ -780,9 +886,18 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
         onDone: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
+        val inv = serviceInvoices.value.find { it.id == invoiceId }
         viewModelScope.launch {
             try {
                 repository.updateServiceWorkStatus(invoiceId, status)
+                if (status == ServiceWorkStatus.CANCELLED) {
+                    recordAudit(
+                        action = com.daunpos.app.data.security.AuditAction.INVOICE_CANCELLED,
+                        summary = "Pembatalan invoice jasa $invoiceId",
+                        detail = inv?.let { "Pelanggan: ${it.customerName}" } ?: "Invoice dibatalkan",
+                        amount = inv?.total
+                    )
+                }
                 onDone()
             } catch (error: Exception) {
                 onError(error.message ?: "Status pekerjaan gagal diperbarui.")
@@ -872,6 +987,99 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
     fun clearPrinterError() = printerManager.clearError()
     fun setUniversalNotifMode(enabled: Boolean) = settingsStore.setUniversalNotifMode(enabled)
     fun setAudioNotifEnabled(enabled: Boolean) = settingsStore.setAudioNotifEnabled(enabled)
+
+    fun saveWebhookConfig(enabled: Boolean, url: String, apiKey: String) {
+        settingsStore.saveWebhookConfig(enabled, url, apiKey)
+    }
+
+    fun pairTelegramMonitor(pairingCode: String, onResult: (com.daunpos.app.data.TelegramPairResult) -> Unit) {
+        val bid = settingsStore.activeBusinessId.value ?: "default"
+        val storeNameNow = storeProfile.value.storeName.ifBlank { "Toko DaunPOS" }
+        viewModelScope.launch {
+            val res = com.daunpos.app.data.TelegramMonitorClient.pairWorkspace(
+                pairingCode = pairingCode,
+                businessId = bid,
+                storeName = storeNameNow
+            )
+            if (res.ok && res.syncToken.isNotBlank()) {
+                settingsStore.saveTelegramPairing(res.syncToken, res.chatTitle)
+            }
+            onResult(res)
+        }
+    }
+
+    fun disconnectTelegramMonitor() {
+        settingsStore.clearTelegramPairing()
+    }
+
+    fun testWebhookConnection(url: String, apiKey: String, onResult: (com.daunpos.app.data.WebhookDeliveryResult) -> Unit) {
+        viewModelScope.launch {
+            val result = com.daunpos.app.data.WebhookDeliveryClient.testConnection(url, apiKey)
+            _lastWebhookStatus.value = result.message
+            onResult(result)
+        }
+    }
+
+    fun triggerDigitalDeliveryWebhook(tx: Transaction) {
+        val url = webhookUrl.value
+        val apiKey = webhookApiKey.value
+        val sendWhatsApp = webhookWhatsAppEnabled.value
+        val hasEmail = tx.customerEmail.contains("@")
+        val hasPhone = sendWhatsApp && tx.customerPhone.any { it.isDigit() }
+        if (url.isBlank() || (!hasEmail && !hasPhone)) return
+        val catalog = products.value.associateBy { it.id }
+        val storeNameNow = storeProfile.value.storeName.ifBlank { "Toko DaunPOS" }
+        viewModelScope.launch {
+            val webhookItems = tx.items.map { item ->
+                val product = catalog[item.productId]
+                val digital = product?.takeIf { it.isDigital && it.digitalFileUrl.isNotBlank() }
+                com.daunpos.app.data.WebhookOrderItem(
+                    name = item.name,
+                    sku = item.productId.ifBlank { item.name.lowercase().replace(" ", "-") },
+                    qty = item.quantity,
+                    price = item.price,
+                    digitalUrl = digital?.digitalFileUrl.orEmpty(),
+                    digitalFileName = digital?.digitalFileName.orEmpty()
+                )
+            }
+            _lastWebhookStatus.value = "${tx.id}: mengirim produk digital..."
+            val result = com.daunpos.app.data.WebhookDeliveryClient.sendFulfillmentWebhook(
+                webhookUrl = url,
+                apiKey = apiKey,
+                orderId = tx.id,
+                customerEmail = tx.customerEmail,
+                customerName = tx.customerName,
+                customerPhone = tx.customerPhone,
+                storeName = storeNameNow,
+                sendWhatsApp = sendWhatsApp,
+                amount = tx.total,
+                paymentMethod = tx.paymentMethod.label,
+                items = webhookItems
+            )
+            _lastWebhookStatus.value = "${tx.id}: ${result.message}"
+        }
+    }
+
+    fun setWebhookWhatsAppEnabled(enabled: Boolean) = settingsStore.setWebhookWhatsAppEnabled(enabled)
+
+    /** Upload file produk digital (PDF/brosur) dari HP ke server BYOK; hasilnya link publik untuk produk. */
+    fun uploadDigitalProductFile(
+        fileName: String,
+        mimeType: String,
+        bytes: ByteArray,
+        onResult: (com.daunpos.app.data.DigitalFileUploadResult) -> Unit
+    ) {
+        viewModelScope.launch {
+            val res = com.daunpos.app.data.WebhookDeliveryClient.uploadDigitalFile(
+                webhookUrl = webhookUrl.value,
+                apiKey = webhookApiKey.value,
+                fileName = fileName,
+                mimeType = mimeType,
+                bytes = bytes
+            )
+            onResult(res)
+        }
+    }
     fun setFnbTrackStock(enabled: Boolean) = settingsStore.setFnbTrackStock(enabled)
     fun setFnbBarcodeEnabled(enabled: Boolean) = settingsStore.setFnbBarcodeEnabled(enabled)
     fun setWhatsappTemplate(template: String) = settingsStore.setWhatsappTemplate(template)
@@ -891,10 +1099,11 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { runCatching { repository.updateStoreLogo(logoPath) } }
     }
 
-    fun printReceipt(tx: Transaction) {
+    fun printReceipt(tx: Transaction, isReprint: Boolean = false) {
         recordAudit(
-            action = com.daunpos.app.data.security.AuditAction.RECEIPT_PRINTED,
-            summary = "Cetak struk thermal ${tx.id}",
+            action = if (isReprint) com.daunpos.app.data.security.AuditAction.RECEIPT_REPRINTED
+            else com.daunpos.app.data.security.AuditAction.RECEIPT_PRINTED,
+            summary = if (isReprint) "Cetak ulang struk thermal ${tx.id}" else "Cetak struk thermal ${tx.id}",
             detail = "Metode: ${tx.paymentMethod.label} · Status: ${tx.status}",
             amount = tx.total
         )
@@ -907,7 +1116,39 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
         )
     }
 
-    // ---------- Owner Security Lock & Anti-Fraud Audit Log ----------
+    // ---------- Owner Security Lock, Cashier Delegation Mode & Anti-Fraud Audit Log ----------
+    fun isAreaProtected(area: com.daunpos.app.data.security.ProtectedArea): Boolean =
+        ownerLockConfig.value.isAreaProtected(area, isCashierMode.value)
+
+    fun enterCashierMode(cashierName: String) {
+        val clean = cashierName.trim().ifBlank { "Kasir" }
+        settingsStore.setCashierMode(true, clean)
+        _cashier.value = clean
+        recordAudit(
+            action = com.daunpos.app.data.security.AuditAction.CASHIER_MODE_CHANGED,
+            summary = "Masuk Mode Kasir ($clean)",
+            detail = "Area terkunci (${ownerLockConfig.value.lockedAreas.size}) dilindungi PIN Pemilik"
+        )
+    }
+
+    fun settingsStoreExitCashierAfterVerified(prevName: String = activeCashierName.value) {
+        settingsStore.setCashierMode(false)
+        _cashier.value = currentUser.value?.displayName ?: "Pemilik"
+        recordAudit(
+            action = com.daunpos.app.data.security.AuditAction.CASHIER_MODE_CHANGED,
+            summary = "Kembali ke Mode Pemilik",
+            detail = "Shift kasir selesai ($prevName)"
+        )
+    }
+
+    suspend fun exitCashierModeWithPin(pin: String): Boolean {
+        val ok = verifyOwnerLockPin(pin, "Keluar Mode Kasir")
+        if (ok) {
+            settingsStoreExitCashierAfterVerified(activeCashierName.value)
+        }
+        return ok
+    }
+
     fun refreshAuditLogs() {
         val bid = activeBusinessId.value ?: "default"
         viewModelScope.launch {
@@ -920,40 +1161,166 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
         action: com.daunpos.app.data.security.AuditAction,
         summary: String,
         detail: String = "",
-        amount: Int? = null
+        amount: Int? = null,
+        forceSelfie: Boolean = false
     ) {
         val bid = activeBusinessId.value ?: "default"
+        val actor = if (isCashierMode.value) {
+            "Kasir: ${activeCashierName.value}"
+        } else {
+            currentUser.value?.displayName ?: "Pemilik"
+        }
         val entry = com.daunpos.app.data.security.ActivityAuditEntry(
             action = action,
             summary = summary,
             detail = detail,
-            amount = amount
+            amount = amount,
+            actorName = actor
         )
         viewModelScope.launch {
             withContext(Dispatchers.IO) { auditLogger.append(bid, entry) }
             _auditLogs.value = listOf(entry) + _auditLogs.value.take(249)
         }
+
+        val lock = ownerLockConfig.value
+        val shouldCapture = lock.selfieAuditEnabled &&
+            (forceSelfie || action.shouldTriggerSelfie(lock.selfieOnCheckout))
+        if (shouldCapture) {
+            com.daunpos.app.data.security.AuditCameraManager.captureAsync(
+                context = getApplication(),
+                entryId = entry.id,
+                eventLabel = action.label,
+                actorName = actor,
+                amount = amount,
+                timestampMs = entry.timestamp,
+                bypassCooldown = forceSelfie
+            ) { savedPhotoPath ->
+                viewModelScope.launch {
+                    withContext(Dispatchers.IO) {
+                        auditLogger.attachPhoto(bid, entry.id, savedPhotoPath)
+                    }
+                    _auditLogs.update { list ->
+                        list.map { item ->
+                            if (item.id == entry.id) item.copy(photoPath = savedPhotoPath) else item
+                        }
+                    }
+                }
+            }
+        }
     }
 
     fun saveOwnerLockConfig(config: com.daunpos.app.data.security.OwnerLockConfig, reason: String = "Pengaturan Kunci Pemilik diperbarui") {
-        settingsStore.saveOwnerLockConfig(config)
+        val enforced = config.copy(
+            lockedAreas = config.lockedAreas + com.daunpos.app.data.security.ProtectedArea.SECURITY_AND_PROFILE
+        )
+        settingsStore.saveOwnerLockConfig(enforced)
         recordAudit(
             action = com.daunpos.app.data.security.AuditAction.SECURITY_CONFIG_CHANGED,
             summary = reason,
-            detail = "Status: ${if (config.enabled) "Aktif" else "Nonaktif"} · ${config.lockedAreas.size} area terkunci"
+            detail = "Status: ${if (enforced.enabled) "Aktif" else "Nonaktif"} · ${enforced.lockedAreas.size} area terkunci · Kamera Audit: ${if (enforced.selfieAuditEnabled) "Aktif" else "Nonaktif"}"
         )
     }
 
     suspend fun verifyOwnerLockPin(pin: String, attemptedAreaLabel: String): Boolean {
-        val ok = withContext(Dispatchers.Default) { ownerLockConfig.value.verifyPin(pin) }
-        if (!ok) {
+        val lock = ownerLockConfig.value
+        val ok = withContext(Dispatchers.Default) {
+            if (lock.hasPinConfigured) lock.verifyPin(pin)
+            else repository.authenticate("owner", pin) != null
+        }
+        if (ok) {
+            consecutivePinFailures = 0
+        } else {
+            consecutivePinFailures++
             recordAudit(
                 action = com.daunpos.app.data.security.AuditAction.PIN_ACCESS_DENIED,
-                summary = "Percobaan salah PIN Pemilik pada $attemptedAreaLabel",
-                detail = "Akses ditolak otomatis"
+                summary = "Percobaan salah PIN Pemilik pada $attemptedAreaLabel (ke-$consecutivePinFailures)",
+                detail = "Akses ditolak otomatis",
+                forceSelfie = consecutivePinFailures >= 2
             )
         }
         return ok
+    }
+
+    /**
+     * Jalur pemulihan jika pemilik lupa PIN Kunci Pemilik: verifikasi menggunakan PIN Login Pemilik utama.
+     */
+    suspend fun resetOwnerLockWithLoginPin(loginPin: String, newLockPin: String): Boolean {
+        val loginOk = withContext(Dispatchers.Default) {
+            repository.authenticate("owner", loginPin) != null
+        }
+        if (!loginOk) {
+            consecutivePinFailures++
+            recordAudit(
+                action = com.daunpos.app.data.security.AuditAction.PIN_ACCESS_DENIED,
+                summary = "Gagal pemulihan PIN Kunci Pemilik",
+                detail = "PIN Login Pemilik tidak cocok",
+                forceSelfie = consecutivePinFailures >= 2
+            )
+            return false
+        }
+        consecutivePinFailures = 0
+        val current = ownerLockConfig.value
+        val updated = com.daunpos.app.data.security.OwnerLockConfig.createWithPin(
+            pin = newLockPin,
+            enabled = true,
+            lockedAreas = current.lockedAreas,
+            selfieAuditEnabled = current.selfieAuditEnabled,
+            selfieOnCheckout = current.selfieOnCheckout,
+            retentionDays = current.retentionDays
+        )
+        saveOwnerLockConfig(updated, "PIN Kunci Pemilik direset melalui PIN Login")
+        return true
+    }
+
+    fun saveOwnerRecoveryPhrase(phrase: String) {
+        if (phrase.trim().length < 4) return
+        settingsStore.saveOwnerRecoveryPhrase(phrase)
+        recordAudit(
+            action = com.daunpos.app.data.security.AuditAction.SECURITY_CONFIG_CHANGED,
+            summary = "Kata Rahasia Pemulihan PIN diperbarui",
+            detail = "Disimpan terenkripsi secara lokal (offline)"
+        )
+    }
+
+    fun resetOwnerLockWithRecoveryPhrase(phrase: String, newLockPin: String): Boolean {
+        if (!settingsStore.verifyOwnerRecoveryPhrase(phrase)) {
+            consecutivePinFailures++
+            recordAudit(
+                action = com.daunpos.app.data.security.AuditAction.PIN_ACCESS_DENIED,
+                summary = "Gagal pemulihan PIN via Kata Rahasia",
+                detail = "Kata rahasia tidak cocok",
+                forceSelfie = consecutivePinFailures >= 2
+            )
+            return false
+        }
+        consecutivePinFailures = 0
+        val current = ownerLockConfig.value
+        val updated = com.daunpos.app.data.security.OwnerLockConfig.createWithPin(
+            pin = newLockPin,
+            enabled = true,
+            lockedAreas = current.lockedAreas,
+            selfieAuditEnabled = current.selfieAuditEnabled,
+            selfieOnCheckout = current.selfieOnCheckout,
+            retentionDays = current.retentionDays
+        )
+        saveOwnerLockConfig(updated, "PIN Kunci Pemilik direset melalui Kata Rahasia")
+        return true
+    }
+
+    fun resetOwnerLockWithBiometric(newLockPin: String): Boolean {
+        if (newLockPin.length !in 4..6 || !newLockPin.all(Char::isDigit)) return false
+        consecutivePinFailures = 0
+        val current = ownerLockConfig.value
+        val updated = com.daunpos.app.data.security.OwnerLockConfig.createWithPin(
+            pin = newLockPin,
+            enabled = true,
+            lockedAreas = current.lockedAreas,
+            selfieAuditEnabled = current.selfieAuditEnabled,
+            selfieOnCheckout = current.selfieOnCheckout,
+            retentionDays = current.retentionDays
+        )
+        saveOwnerLockConfig(updated, "PIN Kunci Pemilik direset melalui Sidik Jari / Kunci Layar HP")
+        return true
     }
 
     fun printBarcodeLabelsThermal(

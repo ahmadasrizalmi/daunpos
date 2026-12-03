@@ -1,0 +1,149 @@
+{
+  "magic": "DAUNPOS_WORKSPACE_BACKUP",
+  "version": 1,
+  "exportedAt": 1795570800000,
+  "workspace": {
+    "id": "demo_jasa_asri_studio",
+    "storeName": "Asri Digital & Home Service Studio",
+    "businessCategory": "SERVICE",
+    "createdAt": 1795484400000
+  },
+  "profile": {
+    "storeName": "Asri Digital & Home Service Studio",
+    "storeAddress": "Jl. Palagan Tentara Pelajar No. 42, Sleman, Yogyakarta",
+    "storePhone": "0811-2233-4455",
+    "taxPercentage": 0,
+    "staticQrisRaw": "",
+    "merchantNmid": "ID1025098799902",
+    "isMultiUserEnabled": true,
+    "isAutoVerificationEnabled": true,
+    "isOnboardingCompleted": true,
+    "bankName": "BSI (Bank Syariah Indonesia)",
+    "bankAccountNumber": "7198234567",
+    "bankAccountHolder": "Ahmad Asri Zalmi",
+    "receiptPaperWidth": 58,
+    "receiptAutoPrint": false,
+    "receiptShowLogo": true,
+    "receiptTaxPercentage": 0,
+    "receiptHeaderLinesJson": "[\"ASRI SERVICE STUDIO\",\"Jl. Palagan No. 42 Yogyakarta\",\"asridigital.com/daunpos · 0811-2233-4455\"]",
+    "receiptFooterText": "Garansi layanan 14 hari. Simpan invoice PDF ini sebagai bukti resmi."
+  },
+  "products": [
+    {
+      "id": "srv_01",
+      "name": "Cuci AC Split 0.5–1 PK + Cek Freon",
+      "category": "Perawatan AC",
+      "price": 85000,
+      "costPrice": 25000,
+      "available": true,
+      "stock": 0,
+      "barcodeSku": "SRV-AC01",
+      "durationMinutes": 60,
+      "emoji": "❄️",
+      "colorHex": 4281576054,
+      "imageUrl": "images/04-jasa-kalender-studio.jpg",
+      "description": "Pembersihan indoor & outdoor unit menyeluruh + pengecekan tekanan freon",
+      "unitLabel": "unit"
+    },
+    {
+      "id": "srv_02",
+      "name": "Deep Cleaning Sofa 3 Seater",
+      "category": "Home Cleaning",
+      "price": 240000,
+      "costPrice": 60000,
+      "available": true,
+      "stock": 0,
+      "barcodeSku": "SRV-CL02",
+      "durationMinutes": 90,
+      "emoji": "🛋️",
+      "colorHex": 4281302322,
+      "imageUrl": "images/04-jasa-kalender-studio.jpg",
+      "description": "Vakum tungau, cuci basah antibakteri & pengeringan cepat",
+      "unitLabel": "paket"
+    },
+    {
+      "id": "srv_03",
+      "name": "Pembuatan Landing Page UMKM",
+      "category": "Layanan Digital",
+      "price": 1500000,
+      "costPrice": 400000,
+      "available": true,
+      "stock": 0,
+      "barcodeSku": "SRV-DG03",
+      "durationMinutes": 240,
+      "emoji": "💻",
+      "colorHex": 4282356178,
+      "imageUrl": "images/04-jasa-kalender-studio.jpg",
+      "description": "Desain responsif, optimasi kecepatan & integrasi WhatsApp Order",
+      "unitLabel": "proyek"
+    },
+    {
+      "id": "srv_04",
+      "name": "Instalasi CCTV 4 Channel",
+      "category": "Teknisi & Instalasi",
+      "price": 650000,
+      "costPrice": 180000,
+      "available": true,
+      "stock": 0,
+      "barcodeSku": "SRV-IN04",
+      "durationMinutes": 180,
+      "emoji": "📹",
+      "colorHex": 4286211149,
+      "imageUrl": "images/04-jasa-kalender-studio.jpg",
+      "description": "Pemasangan rapi + setting pantau langsung di HP Android/iOS",
+      "unitLabel": "paket"
+    }
+  ],
+  "transactions": [],
+  "shifts": [],
+  "staff": [],
+  "users": [],
+  "serviceOrders": [
+    {
+      "id": "INV-SRV-201",
+      "createdAt": 1795564800000,
+      "customerName": "Ibu Ratna Wijaya",
+      "customerPhone": "081277889900",
+      "itemsJson": "[{\"productId\":\"srv_01\",\"name\":\"Cuci AC Split 0.5–1 PK + Cek Freon\",\"price\":85000,\"qty\":3,\"note\":\"Lantai 2\"}]",
+      "subtotal": 255000,
+      "discount": 0,
+      "tax": 0,
+      "total": 255000,
+      "note": "Jadwal: 26 Nov 09:00 · Label: Repeat Order (#1565C0) · Maps: https://maps.google.com/?q=-7.7470,110.3695",
+      "workStatus": "IN_PROGRESS"
+    },
+    {
+      "id": "INV-SRV-202",
+      "createdAt": 1795568400000,
+      "customerName": "CV Maju Bersama",
+      "customerPhone": "081344556677",
+      "itemsJson": "[{\"productId\":\"srv_03\",\"name\":\"Pembuatan Landing Page UMKM\",\"price\":1500000,\"qty\":1,\"note\":\"DP 50% disetujui\"}]",
+      "subtotal": 1500000,
+      "discount": 100000,
+      "tax": 0,
+      "total": 1400000,
+      "note": "Jadwal: 28 Nov 13:30 · Label: Pelanggan Baru (#F9A825) · Maps: https://maps.google.com/?q=-7.7828,110.3670",
+      "workStatus": "PENDING"
+    }
+  ],
+  "servicePayments": [
+    {
+      "id": "PAY-SRV-201-1",
+      "invoiceId": "INV-SRV-201",
+      "paidAt": 1795565000000,
+      "amount": 255000,
+      "paymentMethod": "QRIS",
+      "paymentKind": "FULL",
+      "note": "Lunas via QRIS BSI"
+    },
+    {
+      "id": "PAY-SRV-202-1",
+      "invoiceId": "INV-SRV-202",
+      "paidAt": 1795568600000,
+      "amount": 700000,
+      "paymentMethod": "TRANSFER",
+      "paymentKind": "DP",
+      "note": "DP 50% Kickoff Proyek"
+    }
+  ]
+}

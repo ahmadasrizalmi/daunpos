@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,6 +47,13 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.LocalOffer
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material.icons.filled.Warning
@@ -100,7 +108,7 @@ import com.daunpos.app.ui.theme.Ink
 import com.daunpos.app.ui.theme.InkSoft
 import com.daunpos.app.ui.theme.Line
 import com.daunpos.app.ui.theme.Mint
-import com.daunpos.app.ui.theme.isTablet
+import com.daunpos.app.ui.theme.isExpandedTablet
 
 private val connectionTypes = listOf("Bluetooth", "USB", "LAN / Wi-Fi")
 
@@ -120,7 +128,8 @@ fun PrinterSettingsScreen(
 ) {
     val context = LocalContext.current
     val config = LocalConfiguration.current
-    val isTablet = config.isTablet
+    val isExpanded = config.isExpandedTablet
+    var qrisUnlockedInTablet by remember { mutableStateOf(false) }
 
     val bluetooth by vm.bluetoothState.collectAsState()
     val receipt by vm.receiptSettings.collectAsState()
@@ -140,7 +149,7 @@ fun PrinterSettingsScreen(
     var pendingGuardedAction by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
 
     fun runGuarded(area: com.daunpos.app.data.security.ProtectedArea, label: String, action: () -> Unit) {
-        if (ownerLock.isAreaProtected(area)) {
+        if (vm.isAreaProtected(area)) {
             pendingGuardedAction = label to action
         } else {
             action()
@@ -209,21 +218,24 @@ fun PrinterSettingsScreen(
     val devices: List<BluetoothDevice> = (bluetooth.bonded + bluetooth.discovered)
         .distinctBy { it.address }
 
-    if (isTablet) {
-        // Tablet Dual-Pane Layout
+    val isFnbTablet = storeProfile.businessCategory == com.daunpos.app.data.BusinessCategory.FNB
+    val isRetailTablet = storeProfile.businessCategory == com.daunpos.app.data.BusinessCategory.RETAIL
+
+    if (isExpanded) {
+        // Tablet Landscape Dual-Pane Layout (>= 840dp, compact showcase density)
         Row(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Bg)
-                .padding(24.dp),
-            horizontalArrangement = Arrangement.spacedBy(24.dp)
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Left Column: Scanner & Devices
             Column(
                 modifier = Modifier
-                    .weight(0.55f)
+                    .weight(0.52f)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("Printer & Struk", style = MaterialTheme.typography.headlineSmall, color = Ink, fontWeight = FontWeight.Bold)
 
@@ -246,20 +258,174 @@ fun PrinterSettingsScreen(
                 )
             }
 
-            // Right Column: Preferences & Customization
+            // Right Column: Preferences, Security & Customization (Parity with Phone + OwnerLock Guarded)
             Column(
                 modifier = Modifier
                     .weight(0.45f)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                StoreProfileSummaryCard(vm = vm, onEditProfile = onEditStoreProfile)
+                StoreProfileSummaryCard(
+                    vm = vm,
+                    onEditProfile = {
+                        runGuarded(com.daunpos.app.data.security.ProtectedArea.SECURITY_AND_PROFILE, "Ubah Profil Toko") {
+                            onEditStoreProfile()
+                        }
+                    }
+                )
 
-                QrisSettingsCard(vm = vm)
+                com.daunpos.app.ui.components.LuxuryCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
+                    Text("OPERASIONAL, PEMBAYARAN & KEAMANAN", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = InkSoft)
+                    Spacer(Modifier.height(6.dp))
+                    if (storeProfile.businessCategory != com.daunpos.app.data.BusinessCategory.SERVICE) {
+                        SettingsHubRow(
+                            icon = Icons.Filled.Storefront,
+                            title = if (storeProfile.businessCategory == com.daunpos.app.data.BusinessCategory.RETAIL) "Tipe Pelanggan" else "Meja & Area Pesanan",
+                            subtitle = "Atur meja atau kategori pelanggan",
+                            onClick = onOpenTablesTiers
+                        )
+                        SettingsHubRow(
+                            icon = Icons.Filled.LocalOffer,
+                            title = "Promo & Diskon",
+                            subtitle = "${promoRules.count { it.isActive }} promo aktif",
+                            onClick = {
+                                runGuarded(com.daunpos.app.data.security.ProtectedArea.PROMO_DISCOUNT, "Promo & Diskon") {
+                                    onOpenPromos()
+                                }
+                            }
+                        )
+                    }
+                    if (isFnbTablet) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            com.daunpos.app.ui.components.IconSquircle(icon = Icons.Filled.Inventory2, size = 34.dp, iconSize = 17.dp, cornerRadius = 10.dp)
+                            Spacer(Modifier.width(11.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Lacak Stok Menu (F&B)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Ink)
+                                Text("Opsional · Matikan jika tanpa batas stok", style = MaterialTheme.typography.labelSmall, color = InkSoft)
+                            }
+                            Switch(
+                                checked = fnbTrackStock,
+                                onCheckedChange = { next ->
+                                    runGuarded(com.daunpos.app.data.security.ProtectedArea.PRODUCT_PRICING, "Lacak Stok Menu") {
+                                        vm.setFnbTrackStock(next)
+                                    }
+                                },
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Green)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            com.daunpos.app.ui.components.IconSquircle(icon = Icons.Filled.QrCodeScanner, size = 34.dp, iconSize = 17.dp, cornerRadius = 10.dp)
+                            Spacer(Modifier.width(11.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Mode Barcode / SKU (F&B)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Ink)
+                                Text("Opsional · Ideal untuk bakery & produk kemasan", style = MaterialTheme.typography.labelSmall, color = InkSoft)
+                            }
+                            Switch(
+                                checked = fnbBarcodeEnabled,
+                                onCheckedChange = { vm.setFnbBarcodeEnabled(it) },
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Green)
+                            )
+                        }
+                    }
+                    if (isRetailTablet || (isFnbTablet && fnbBarcodeEnabled)) {
+                        Spacer(Modifier.height(6.dp))
+                        Text("Format Barcode Buatan Sendiri", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Ink)
+                        Spacer(Modifier.height(4.dp))
+                        com.daunpos.app.ui.components.SegmentedGradientBar(
+                            options = com.daunpos.app.data.barcode.BarcodeFormatOption.entries.map { it.label },
+                            selected = barcodeFormat.label,
+                            onSelect = { chosen ->
+                                com.daunpos.app.data.barcode.BarcodeFormatOption.entries
+                                    .firstOrNull { it.label == chosen }
+                                    ?.let { vm.setBarcodeFormat(it) }
+                            }
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            com.daunpos.app.ui.components.IconSquircle(icon = Icons.Filled.QrCode, size = 34.dp, iconSize = 17.dp, cornerRadius = 10.dp)
+                            Spacer(Modifier.width(11.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Auto-Fill Barcode Online", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Ink)
+                                Text("Cari detail produk otomatis via Open Food Facts", style = MaterialTheme.typography.labelSmall, color = InkSoft)
+                            }
+                            Switch(
+                                checked = onlineBarcodeLookup,
+                                onCheckedChange = { vm.setOnlineBarcodeLookupEnabled(it) },
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Green)
+                            )
+                        }
+                    }
+                    SettingsHubRow(
+                        icon = Icons.Filled.NotificationsActive,
+                        title = "Notifikasi Pembayaran & Suara",
+                        subtitle = (if (universalNotif) "Semua Bank & E-Wallet" else "Bank Terdaftar") +
+                            " · Suara " + (if (audioEnabled) "Aktif" else "Nonaktif"),
+                        onClick = {
+                            runGuarded(com.daunpos.app.data.security.ProtectedArea.RECEIPT_AND_NOTIF, "Notifikasi Pembayaran") {
+                                onOpenNotifAudio()
+                            }
+                        }
+                    )
+                    SettingsHubRow(
+                        icon = Icons.AutoMirrored.Filled.Chat,
+                        title = "Template Pesan WhatsApp",
+                        subtitle = "Atur pesan pendamping struk & invoice PDF",
+                        onClick = {
+                            runGuarded(com.daunpos.app.data.security.ProtectedArea.RECEIPT_AND_NOTIF, "Template WhatsApp") {
+                                onOpenWhatsappTemplate()
+                            }
+                        }
+                    )
+                    SettingsHubRow(
+                        icon = Icons.Filled.Shield,
+                        title = "Keamanan & Kunci Pemilik",
+                        subtitle = if (ownerLock.enabled && ownerLock.hasPinConfigured)
+                            "Aktif · ${ownerLock.lockedAreas.size} area terkunci" + if (ownerLock.selfieAuditEnabled) " · Kamera Audit" else ""
+                        else "Atur PIN Pemilik & Kamera Anti-Curang",
+                        onClick = {
+                            runGuarded(com.daunpos.app.data.security.ProtectedArea.SECURITY_AND_PROFILE, "Keamanan & Kunci Pemilik") {
+                                onOpenOwnerSecurity()
+                            }
+                        }
+                    )
+                    SettingsHubRow(
+                        icon = Icons.Filled.History,
+                        title = "Log Aktivitas & Anti-Kecurangan",
+                        subtitle = "Pantau pembatalan, cetak ulang, salah PIN & foto audit",
+                        onClick = {
+                            runGuarded(com.daunpos.app.data.security.ProtectedArea.SECURITY_AND_PROFILE, "Log Aktivitas") {
+                                onOpenAuditLog()
+                            }
+                        }
+                    )
+                }
 
-                BankAccountSettingsCard(vm = vm)
-
-                BankNotificationListenerCard(context = context)
+                if (!vm.isAreaProtected(com.daunpos.app.data.security.ProtectedArea.PAYMENT_FINANCE) || qrisUnlockedInTablet) {
+                    QrisSettingsCard(vm = vm)
+                    BankAccountSettingsCard(vm = vm)
+                } else {
+                    com.daunpos.app.ui.components.LuxuryCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
+                        SettingsHubRow(
+                            icon = Icons.Filled.QrCode,
+                            title = "QRIS & Rekening Bank (Terkunci PIN)",
+                            subtitle = "Ketuk untuk membuka dengan PIN Pemilik",
+                            onClick = {
+                                runGuarded(com.daunpos.app.data.security.ProtectedArea.PAYMENT_FINANCE, "QRIS & Rekening Bank") {
+                                    qrisUnlockedInTablet = true
+                                }
+                            }
+                        )
+                    }
+                }
 
                 PaperAndPreferencesCard(
                     receipt = receipt,
@@ -267,7 +433,11 @@ fun PrinterSettingsScreen(
                 )
 
                 OutlinedButton(
-                    onClick = onOpenReceiptCustomization,
+                    onClick = {
+                        runGuarded(com.daunpos.app.data.security.ProtectedArea.RECEIPT_AND_NOTIF, "Kustomisasi Struk") {
+                            onOpenReceiptCustomization()
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(14.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, Green)
@@ -430,7 +600,11 @@ fun PrinterSettingsScreen(
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(Color.White)
                                     .border(1.dp, Mint, RoundedCornerShape(10.dp))
-                                    .clickable(onClick = onEditStoreProfile)
+                                    .clickable {
+                                        runGuarded(com.daunpos.app.data.security.ProtectedArea.SECURITY_AND_PROFILE, "Ubah Profil Toko") {
+                                            onEditStoreProfile()
+                                        }
+                                    }
                                     .padding(horizontal = 10.dp, vertical = 7.dp)
                             ) {
                                 Text("Ubah Profil", color = GreenDeep, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
@@ -452,10 +626,14 @@ fun PrinterSettingsScreen(
                                 onClick = onOpenTablesTiers
                             )
                             SettingsHubRow(
-                                icon = Icons.Filled.WorkspacePremium,
+                                icon = Icons.Filled.LocalOffer,
                                 title = "Promo & Diskon",
                                 subtitle = "${promoRules.count { it.isActive }} promo aktif (Bundle, Beli X Gratis Y, Member)",
-                                onClick = onOpenPromos
+                                onClick = {
+                                    runGuarded(com.daunpos.app.data.security.ProtectedArea.PROMO_DISCOUNT, "Promo & Diskon") {
+                                        onOpenPromos()
+                                    }
+                                }
                             )
                         }
                         if (isFnb) {
@@ -463,7 +641,7 @@ fun PrinterSettingsScreen(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                com.daunpos.app.ui.components.IconSquircle(icon = Icons.Filled.Storefront, size = 34.dp, iconSize = 17.dp, cornerRadius = 10.dp)
+                                com.daunpos.app.ui.components.IconSquircle(icon = Icons.Filled.Inventory2, size = 34.dp, iconSize = 17.dp, cornerRadius = 10.dp)
                                 Spacer(Modifier.width(11.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text("Lacak Stok Menu (F&B)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Ink)
@@ -471,7 +649,11 @@ fun PrinterSettingsScreen(
                                 }
                                 Switch(
                                     checked = fnbTrackStock,
-                                    onCheckedChange = { vm.setFnbTrackStock(it) },
+                                    onCheckedChange = { next ->
+                                        runGuarded(com.daunpos.app.data.security.ProtectedArea.PRODUCT_PRICING, "Lacak Stok Menu") {
+                                            vm.setFnbTrackStock(next)
+                                        }
+                                    },
                                     colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Green)
                                 )
                             }
@@ -479,7 +661,7 @@ fun PrinterSettingsScreen(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                com.daunpos.app.ui.components.IconSquircle(icon = Icons.Filled.QrCode, size = 34.dp, iconSize = 17.dp, cornerRadius = 10.dp)
+                                com.daunpos.app.ui.components.IconSquircle(icon = Icons.Filled.QrCodeScanner, size = 34.dp, iconSize = 17.dp, cornerRadius = 10.dp)
                                 Spacer(Modifier.width(11.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text("Mode Barcode / SKU (F&B)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Ink)
@@ -660,13 +842,17 @@ fun PrinterSettingsScreen(
                             onClick = { activeSubSection = "printer" }
                         )
                         SettingsHubRow(
-                            icon = Icons.Filled.AccountBalance,
+                            icon = Icons.AutoMirrored.Filled.ReceiptLong,
                             title = "Kustomisasi Tampilan Struk",
                             subtitle = "Header toko, footer & tarif pajak (${receipt.taxPercentage}%)",
-                            onClick = onOpenReceiptCustomization
+                            onClick = {
+                                runGuarded(com.daunpos.app.data.security.ProtectedArea.RECEIPT_AND_NOTIF, "Kustomisasi Struk") {
+                                    onOpenReceiptCustomization()
+                                }
+                            }
                         )
                         SettingsHubRow(
-                            icon = Icons.Filled.NotificationsActive,
+                            icon = Icons.AutoMirrored.Filled.Chat,
                             title = "Template Pesan WhatsApp",
                             subtitle = "Atur pesan pendamping struk & invoice PDF",
                             onClick = {
@@ -684,7 +870,7 @@ fun PrinterSettingsScreen(
                         Text("KEAMANAN & LOG ANTI-KECURANGAN", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = InkSoft)
                         Spacer(Modifier.height(6.dp))
                         SettingsHubRow(
-                            icon = Icons.Filled.WorkspacePremium,
+                            icon = Icons.Filled.Shield,
                             title = "Keamanan & Kunci Pemilik",
                             subtitle = if (ownerLock.enabled && ownerLock.hasPinConfigured)
                                 "Aktif · ${ownerLock.lockedAreas.size} area terkunci PIN Pemilik"
@@ -696,7 +882,7 @@ fun PrinterSettingsScreen(
                             }
                         )
                         SettingsHubRow(
-                            icon = Icons.Filled.NotificationsActive,
+                            icon = Icons.Filled.History,
                             title = "Log Aktivitas & Anti-Kecurangan",
                             subtitle = "Pantau pembatalan nota, cetak ulang struk, & ubah harga",
                             onClick = {
@@ -1442,7 +1628,7 @@ private fun StoreProfileSummaryCard(
                 onClick = onEditProfile,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(42.dp),
+                    .heightIn(min = 42.dp),
                 shape = RoundedCornerShape(10.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, Green)
             ) {
@@ -1694,32 +1880,47 @@ private fun BankNotificationListenerCard(
             }
 
             // Status chip & actions
+            val isHealthy = isGranted && isConnected
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (isGranted) GreenSoft else Color(0xFFFBEAE7))
+                    .background(
+                        when {
+                            isHealthy -> GreenSoft
+                            isGranted -> Color(0xFFFFF4E5)
+                            else -> Color(0xFFFBEAE7)
+                        }
+                    )
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Icon(
-                        imageVector = if (isGranted) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+                        imageVector = if (isHealthy) Icons.Filled.CheckCircle else Icons.Filled.Warning,
                         contentDescription = null,
-                        tint = if (isGranted) GreenDeep else Danger,
+                        tint = when {
+                            isHealthy -> GreenDeep
+                            isGranted -> Color(0xFFE65100)
+                            else -> Danger
+                        },
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = if (isGranted) {
-                            if (isConnected) "Layanan Aktif & Terhubung di Latar Belakang" else "Izin Aktif (Menunggu Notifikasi)"
-                        } else {
-                            "Izin Akses Notifikasi Belum Diaktifkan"
+                        text = when {
+                            isHealthy -> "Layanan Aktif & Terhubung di Latar Belakang"
+                            isGranted -> "Izin Aktif · Layanan Belum Terhubung"
+                            else -> "Izin Akses Notifikasi Belum Diaktifkan"
                         },
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isGranted) GreenDeep else Danger
+                        color = when {
+                            isHealthy -> GreenDeep
+                            isGranted -> Ink
+                            else -> Danger
+                        }
                     )
                 }
 

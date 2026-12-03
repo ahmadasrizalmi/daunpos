@@ -13,8 +13,8 @@ android {
         applicationId = "com.daunpos.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 20
-        versionName = "2.10.1"
+        versionCode = 26
+        versionName = "2.12.2"
     }
 
     signingConfigs {
@@ -108,6 +108,7 @@ dependencies {
     implementation("androidx.camera:camera-view:1.4.0")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
     implementation("androidx.compose.ui:ui-text-google-fonts")
+    implementation("androidx.biometric:biometric:1.1.0")
     implementation("com.android.billingclient:billing:8.0.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

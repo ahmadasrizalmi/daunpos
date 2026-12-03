@@ -29,10 +29,10 @@ import java.time.Instant
 class PaymentNotificationHandler(
     private val repository: DaunPOSRepository
 ) {
-    
+
     companion object {
         private const val TAG = "PaymentNotification"
-        
+
         // Bank patterns - customize based on your banks
         private const val PATTERN_BRI = "BRI"
         private const val PATTERN_BCA = "BCA"
@@ -40,7 +40,7 @@ class PaymentNotificationHandler(
         private const val PATTERN_GOPAY = "GOPAY"
         private const val PATTERN_OVO = "OVO"
     }
-    
+
     /**
      * Parse incoming SMS notification
      * Example SMS:
@@ -57,18 +57,18 @@ class PaymentNotificationHandler(
                     smsBody.contains(PATTERN_OVO) -> parseOvoNotification(smsBody)
                     else -> return@withContext PaymentNotificationResult.UnrecognizedFormat(smsBody)
                 }
-                
+
                 // Reconcile with pending transaction
                 val reconciled = reconcileTransaction(notification)
                 reconciled
-                
+
             } catch (e: Exception) {
                 Log.e(TAG, "Error parsing SMS: ${e.message}", e)
                 PaymentNotificationResult.Error(e.message ?: "Unknown error")
             }
         }
     }
-    
+
     /**
      * Parse BRI notification format
      * BRI: "Trf Masuk Rp15.000,00 dari CUSTOMER via QRIS 14:30 WIB"
@@ -80,15 +80,15 @@ class PaymentNotificationHandler(
             ?.replace(".", "")
             ?.replace(",", "")
             ?.toDoubleOrNull() ?: 0.0
-        
+
         // Extract sender name
         val senderPattern = """dari\s+(\w+)""".toRegex()
         val sender = senderPattern.find(sms)?.groupValues?.get(1) ?: "Unknown"
-        
+
         // Extract time
         val timePattern = """(\d{1,2}):(\d{2})""".toRegex()
         val timeMatch = timePattern.find(sms)
-        
+
         return PaymentNotification(
             bank = "BRI",
             amount = amount,
@@ -98,7 +98,7 @@ class PaymentNotificationHandler(
             rawMessage = sms
         )
     }
-    
+
     /**
      * Parse BCA notification
      */
@@ -107,7 +107,7 @@ class PaymentNotificationHandler(
         val amount = amountPattern.find(sms)?.groupValues?.get(1)
             ?.replace(".", "")
             ?.toDoubleOrNull() ?: 0.0
-        
+
         return PaymentNotification(
             bank = "BCA",
             amount = amount,
@@ -117,7 +117,7 @@ class PaymentNotificationHandler(
             rawMessage = sms
         )
     }
-    
+
     /**
      * Parse GOPAY/OVO notification (usually push notification)
      */
@@ -126,7 +126,7 @@ class PaymentNotificationHandler(
         val amount = amountPattern.find(sms)?.groupValues?.get(1)
             ?.replace(".", "")
             ?.toDoubleOrNull() ?: 0.0
-        
+
         return PaymentNotification(
             bank = "GOPAY",
             amount = amount,
@@ -136,13 +136,13 @@ class PaymentNotificationHandler(
             rawMessage = sms
         )
     }
-    
+
     private fun parseMandiriNotification(sms: String): PaymentNotification {
         val amountPattern = """Rp\s?([\d.]+)""".toRegex()
         val amount = amountPattern.find(sms)?.groupValues?.get(1)
             ?.replace(".", "")
             ?.toDoubleOrNull() ?: 0.0
-        
+
         return PaymentNotification(
             bank = "MANDIRI",
             amount = amount,
@@ -152,13 +152,13 @@ class PaymentNotificationHandler(
             rawMessage = sms
         )
     }
-    
+
     private fun parseOvoNotification(sms: String): PaymentNotification {
         val amountPattern = """Rp\s?([\d.]+)""".toRegex()
         val amount = amountPattern.find(sms)?.groupValues?.get(1)
             ?.replace(".", "")
             ?.toDoubleOrNull() ?: 0.0
-        
+
         return PaymentNotification(
             bank = "OVO",
             amount = amount,
@@ -168,7 +168,7 @@ class PaymentNotificationHandler(
             rawMessage = sms
         )
     }
-    
+
     /**
      * Reconcile notification with pending transactions
      */
@@ -182,7 +182,7 @@ class PaymentNotificationHandler(
                 amount = notification.amount,
                 timeWindowMs = 5 * 60 * 1000  // 5 minute window
             )
-            
+
             if (pendingTransaction != null) {
                 // Update transaction status
                 repository.markTransactionAsPaid(
@@ -191,7 +191,7 @@ class PaymentNotificationHandler(
                     reference = notification.reference,
                     notificationTime = notification.timestamp
                 )
-                
+
                 Log.d(TAG, "Transaction reconciled: ${pendingTransaction.id}, amount: ${notification.amount}")
                 return PaymentNotificationResult.Success(
                     transactionId = pendingTransaction.id,
@@ -205,19 +205,19 @@ class PaymentNotificationHandler(
                     reason = "No matching pending transaction found"
                 )
             }
-            
+
         } catch (e: Exception) {
             Log.e(TAG, "Error reconciling transaction: ${e.message}", e)
             return PaymentNotificationResult.Error(e.message ?: "Reconciliation failed")
         }
     }
-    
+
     private fun generateReference(amount: Double, timeMatch: MatchResult?): String {
         val timestamp = System.currentTimeMillis()
         val timeStr = timeMatch?.let { "${it.groupValues[1]}${it.groupValues[2]}" } ?: ""
         return "QRIS-${amount.toLong()}-$timeStr-${timestamp % 10000}"
     }
-    
+
     private fun extractBcaSender(sms: String): String {
         val pattern = """dr\s+(\w+)""".toRegex()
         return pattern.find(sms)?.groupValues?.get(1) ?: "Unknown"
@@ -244,12 +244,12 @@ sealed class PaymentNotificationResult {
         val transactionId: Int,
         val notification: PaymentNotification
     ) : PaymentNotificationResult()
-    
+
     data class PartialMatch(
         val notification: PaymentNotification,
         val reason: String
     ) : PaymentNotificationResult()
-    
+
     data class UnrecognizedFormat(val message: String) : PaymentNotificationResult()
     data class Error(val message: String) : PaymentNotificationResult()
 }
@@ -275,17 +275,17 @@ import kotlinx.coroutines.launch
  * Requires: android.permission.RECEIVE_SMS
  */
 class SmsBroadcastReceiver : BroadcastReceiver() {
-    
+
     companion object {
         private const val TAG = "SmsBroadcastReceiver"
     }
-    
+
     override fun onReceive(context: Context?, intent: Intent?) {
         if (context == null || intent == null) return
-        
+
         if (intent.action == "android.provider.Telephony.SMS_RECEIVED") {
             val pdus = intent.getParcelableArrayExtra("pdus") as? Array<*> ?: return
-            
+
             for (pdu in pdus) {
                 try {
                     val message = SmsMessage.createFromPdu(pdu as ByteArray)
@@ -296,19 +296,19 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             }
         }
     }
-    
+
     private fun handleBankSms(context: Context, message: SmsMessage) {
         val sender = message.originatingAddress ?: return
         val body = message.messageBody
-        
+
         // Check if from known bank numbers
         if (!isBankSender(sender)) {
             Log.d(TAG, "SMS not from bank: $sender")
             return
         }
-        
+
         Log.d(TAG, "Bank SMS received from: $sender, body: $body")
-        
+
         // Process in background
         CoroutineScope(Dispatchers.Default).launch {
             try {
@@ -316,17 +316,17 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                 val appContext = context.applicationContext
                 // You might need to use Hilt or service locator for this
                 // val repository = (appContext as? DaunPOSApplication)?.getRepository()
-                
+
                 // For now, this is a placeholder
                 // In production, inject via Hilt or use application context
                 Log.d(TAG, "Would process SMS: $body")
-                
+
             } catch (e: Exception) {
                 Log.e(TAG, "Error handling bank SMS: ${e.message}", e)
             }
         }
     }
-    
+
     private fun isBankSender(sender: String): Boolean {
         // Add known bank SMS sender numbers
         val bankNumbers = listOf(
@@ -337,7 +337,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             "OVO",
             "+62",      // Generic bank numbers
         )
-        
+
         return bankNumbers.any { sender.contains(it, ignoreCase = true) }
     }
 }
@@ -353,7 +353,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
 <!-- Register SMS receiver in manifest -->
 <application>
     <!-- ... other components ... -->
-    
+
     <receiver
         android:name=".notification.SmsBroadcastReceiver"
         android:exported="true"
@@ -379,7 +379,7 @@ suspend fun findPendingTransactionByAmount(
 ): Transaction? = withContext(Dispatchers.IO) {
     val startTime = System.currentTimeMillis() - timeWindowMs
     val endTime = System.currentTimeMillis()
-    
+
     // Query for transactions with matching amount and time window
     transactionDao.findPendingTransactionByAmountAndTime(
         amount = amount,
@@ -441,7 +441,7 @@ suspend fun storeUnmatchedPayment(
 ## 5. WHATSAPP RECEIPT AS IMAGE/PDF
 
 ### Overview
-Convert text receipt to image and/or PDF before sending to WhatsApp.
+Convert text receipt to image and/or PDF before the user manually shares it through Android Share Intent/Share Sheet. This section covers local document generation and user-initiated sharing only; it does not define WhatsApp pairing, background auto-send, a Baileys backend, outbox, queue, or retry service. Manual sharing remains supported; automatic WhatsApp delivery is outside the active roadmap and is tracked only as Future Plan F1.
 
 ### Technical Specification
 
@@ -471,13 +471,13 @@ import java.io.FileOutputStream
  * Can be shared directly on WhatsApp or other apps
  */
 class ReceiptImageGenerator(private val context: Context) {
-    
+
     companion object {
         private const val TAG = "ReceiptImageGenerator"
         const val RECEIPT_WIDTH = 400  // pixels (thermal printer width)
         const val CHARS_PER_LINE = 42   // For 58mm thermal printer
     }
-    
+
     /**
      * Generate receipt as bitmap
      * @param transaction Transaction to render
@@ -495,13 +495,13 @@ class ReceiptImageGenerator(private val context: Context) {
             val lineHeight = 30
             val contentLines = 25 + items.size * 2  // Estimate
             val height = contentLines * lineHeight + 100  // Add padding
-            
+
             val bitmap = Bitmap.createBitmap(RECEIPT_WIDTH, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
-            
+
             // Fill background
             canvas.drawColor(Color.WHITE)
-            
+
             // Create paint objects
             val titlePaint = Paint().apply {
                 color = Color.BLACK
@@ -509,47 +509,47 @@ class ReceiptImageGenerator(private val context: Context) {
                 typeface = Typeface.DEFAULT_BOLD
                 isAntiAlias = true
             }
-            
+
             val headerPaint = Paint().apply {
                 color = Color.BLACK
                 textSize = 18f
                 typeface = Typeface.DEFAULT_BOLD
                 isAntiAlias = true
             }
-            
+
             val normalPaint = Paint().apply {
                 color = Color.BLACK
                 textSize = 16f
                 typeface = Typeface.DEFAULT
                 isAntiAlias = true
             }
-            
+
             val smallPaint = Paint().apply {
                 color = Color.GRAY
                 textSize = 12f
                 typeface = Typeface.DEFAULT
                 isAntiAlias = true
             }
-            
+
             val linePaint = Paint().apply {
                 color = Color.GRAY
                 strokeWidth = 1f
             }
-            
+
             var y = 30f
             val padding = 20f
-            
+
             // Draw header
             drawCenteredText(canvas, storeName, RECEIPT_WIDTH / 2f, y, titlePaint)
             y += 40f
-            
+
             drawLine(canvas, padding, y, RECEIPT_WIDTH - padding, y, linePaint)
             y += 20f
-            
+
             // Draw transaction details
             drawReceiptLine(canvas, "Receipt #:", transaction.id.toString(), y, normalPaint, padding)
             y += 25f
-            
+
             drawReceiptLine(
                 canvas,
                 "Date:",
@@ -559,26 +559,26 @@ class ReceiptImageGenerator(private val context: Context) {
                 padding
             )
             y += 25f
-            
+
             drawLine(canvas, padding, y, RECEIPT_WIDTH - padding, y, linePaint)
             y += 20f
-            
+
             // Draw items header
             drawReceiptLine(canvas, "Item", "Qty", "Harga", "Total", y, headerPaint, padding)
             y += 25f
-            
+
             drawLine(canvas, padding, y, RECEIPT_WIDTH - padding, y, linePaint)
             y += 15f
-            
+
             // Draw items
             for (item in items) {
                 y = drawReceiptItem(canvas, item, y, normalPaint, padding)
             }
-            
+
             y += 10f
             drawLine(canvas, padding, y, RECEIPT_WIDTH - padding, y, linePaint)
             y += 20f
-            
+
             // Draw totals
             val subtotal = items.sumOf { it.amount }
             drawReceiptLine(
@@ -590,7 +590,7 @@ class ReceiptImageGenerator(private val context: Context) {
                 padding
             )
             y += 25f
-            
+
             // Tax if applicable
             val tax = 0.0  // Calculate if needed
             if (tax > 0) {
@@ -604,18 +604,18 @@ class ReceiptImageGenerator(private val context: Context) {
                 )
                 y += 25f
             }
-            
+
             // Total
             drawLine(canvas, padding, y, RECEIPT_WIDTH - padding, y, linePaint)
             y += 15f
-            
+
             val totalPaint = Paint().apply {
                 color = Color.BLACK
                 textSize = 22f
                 typeface = Typeface.DEFAULT_BOLD
                 isAntiAlias = true
             }
-            
+
             drawReceiptLine(
                 canvas,
                 "TOTAL:",
@@ -625,7 +625,7 @@ class ReceiptImageGenerator(private val context: Context) {
                 padding
             )
             y += 35f
-            
+
             // Payment method
             drawCenteredText(
                 canvas,
@@ -635,11 +635,11 @@ class ReceiptImageGenerator(private val context: Context) {
                 smallPaint
             )
             y += 20f
-            
+
             // Thank you message
             drawLine(canvas, padding, y, RECEIPT_WIDTH - padding, y, linePaint)
             y += 20f
-            
+
             drawCenteredText(
                 canvas,
                 "Terima Kasih!",
@@ -648,7 +648,7 @@ class ReceiptImageGenerator(private val context: Context) {
                 titlePaint
             )
             y += 25f
-            
+
             drawCenteredText(
                 canvas,
                 formatTime(System.currentTimeMillis()),
@@ -656,16 +656,16 @@ class ReceiptImageGenerator(private val context: Context) {
                 y,
                 smallPaint
             )
-            
+
             Log.d(TAG, "Receipt bitmap generated: ${RECEIPT_WIDTH}x$height")
             bitmap
-            
+
         } catch (e: Exception) {
             Log.e(TAG, "Error generating receipt bitmap: ${e.message}", e)
             null
         }
     }
-    
+
     /**
      * Save bitmap to file and return file path
      */
@@ -675,21 +675,21 @@ class ReceiptImageGenerator(private val context: Context) {
     ): File? = withContext(Dispatchers.IO) {
         try {
             val file = File(context.cacheDir, fileName)
-            
+
             FileOutputStream(file).use { fos ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
                 fos.flush()
             }
-            
+
             Log.d(TAG, "Receipt saved to: ${file.absolutePath}")
             file
-            
+
         } catch (e: Exception) {
             Log.e(TAG, "Error saving receipt to file: ${e.message}", e)
             null
         }
     }
-    
+
     private fun drawCenteredText(
         canvas: Canvas,
         text: String,
@@ -701,7 +701,7 @@ class ReceiptImageGenerator(private val context: Context) {
         paint.getTextBounds(text, 0, text.length, bounds)
         canvas.drawText(text, x - bounds.width() / 2, y, paint)
     }
-    
+
     private fun drawReceiptLine(
         canvas: Canvas,
         label: String,
@@ -713,7 +713,7 @@ class ReceiptImageGenerator(private val context: Context) {
         canvas.drawText(label, padding, y, paint)
         canvas.drawText(value, RECEIPT_WIDTH - padding - 100, y, paint)
     }
-    
+
     private fun drawReceiptLine(
         canvas: Canvas,
         item: String,
@@ -730,7 +730,7 @@ class ReceiptImageGenerator(private val context: Context) {
         canvas.drawText(price, padding + 280, y, paint)
         canvas.drawText(total, RECEIPT_WIDTH - padding - 100, y, paint)
     }
-    
+
     private fun drawReceiptItem(
         canvas: Canvas,
         item: Models.TransactionItem,
@@ -739,7 +739,7 @@ class ReceiptImageGenerator(private val context: Context) {
         padding: Float
     ): Float {
         var y = startY
-        
+
         // Item name
         canvas.drawText(
             item.name.take(25),  // Truncate long names
@@ -748,15 +748,15 @@ class ReceiptImageGenerator(private val context: Context) {
             paint
         )
         y += 22f
-        
+
         // Qty x Price = Total
         val line = "  ${item.quantity} x ${formatCurrency(item.price)} = ${formatCurrency(item.amount)}"
         canvas.drawText(line, padding, y, paint)
         y += 22f
-        
+
         return y
     }
-    
+
     private fun drawLine(
         canvas: Canvas,
         startX: Float,
@@ -767,16 +767,16 @@ class ReceiptImageGenerator(private val context: Context) {
     ) {
         canvas.drawLine(startX, y, endX, endY, paint)
     }
-    
+
     private fun formatCurrency(value: Double): String {
         return "Rp ${String.format("%,.0f", value)}"
     }
-    
+
     private fun formatDate(millis: Long): String {
         val sdf = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale("id", "ID"))
         return sdf.format(java.util.Date(millis))
     }
-    
+
     private fun formatTime(millis: Long): String {
         val sdf = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale("id", "ID"))
         return sdf.format(java.util.Date(millis))
@@ -807,11 +807,11 @@ import java.io.FileOutputStream
  * High quality, professional layout
  */
 class ReceiptPdfGenerator(private val context: Context) {
-    
+
     companion object {
         private const val TAG = "ReceiptPdfGenerator"
     }
-    
+
     /**
      * Generate receipt HTML
      */
@@ -825,7 +825,7 @@ class ReceiptPdfGenerator(private val context: Context) {
         val subtotal = items.sumOf { it.amount }
         val tax = 0.0  // Calculate if applicable
         val total = subtotal + tax
-        
+
         return """
             <!DOCTYPE html>
             <html>
@@ -955,7 +955,7 @@ class ReceiptPdfGenerator(private val context: Context) {
                         ${if (!storeAddress.isNullOrEmpty()) "<div class=\"store-info\">$storeAddress</div>" else ""}
                         ${if (!storePhone.isNullOrEmpty()) "<div class=\"store-info\">$storePhone</div>" else ""}
                     </div>
-                    
+
                     <!-- Receipt Info -->
                     <div class="receipt-info">
                         <div class="info-line">
@@ -971,7 +971,7 @@ class ReceiptPdfGenerator(private val context: Context) {
                             <span>${formatTime(transaction.createdAt)}</span>
                         </div>
                     </div>
-                    
+
                     <!-- Items -->
                     <div class="items">
                         <div class="item-header">
@@ -991,7 +991,7 @@ class ReceiptPdfGenerator(private val context: Context) {
                             """
                         }}
                     </div>
-                    
+
                     <!-- Totals -->
                     <div class="totals">
                         <div class="total-line subtotal">
@@ -1003,12 +1003,12 @@ class ReceiptPdfGenerator(private val context: Context) {
                             <span>${formatCurrencyHtml(total)}</span>
                         </div>
                     </div>
-                    
+
                     <!-- Payment Method -->
                     <div class="payment-method">
                         Metode: ${transaction.paymentMethod.uppercase()}
                     </div>
-                    
+
                     <!-- Footer -->
                     <div class="footer">
                         <div class="thank-you">Terima Kasih!</div>
@@ -1019,7 +1019,7 @@ class ReceiptPdfGenerator(private val context: Context) {
             </html>
         """
     }
-    
+
     /**
      * Generate PDF from HTML (using WebView)
      * Note: Requires API 19+
@@ -1030,30 +1030,30 @@ class ReceiptPdfGenerator(private val context: Context) {
     ): File? = withContext(Dispatchers.IO) {
         try {
             val file = File(context.cacheDir, fileName)
-            
+
             // Use system print service to convert HTML to PDF
             val printManager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
-            
+
             // This is complex - requires WebView and print adapter
             // For now, return null - implementation needs WebView on main thread
             Log.w(TAG, "PDF generation via WebView requires main thread execution")
             null
-            
+
         } catch (e: Exception) {
             Log.e(TAG, "Error generating PDF: ${e.message}", e)
             null
         }
     }
-    
+
     private fun formatCurrencyHtml(value: Double): String {
         return "Rp ${String.format("%,.0f", value)}"
     }
-    
+
     private fun formatDate(millis: Long): String {
         val sdf = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale("id", "ID"))
         return sdf.format(java.util.Date(millis))
     }
-    
+
     private fun formatTime(millis: Long): String {
         val sdf = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale("id", "ID"))
         return sdf.format(java.util.Date(millis))
@@ -1082,14 +1082,14 @@ import java.io.File
  * Support: WhatsApp, Email, SMS, etc.
  */
 class ReceiptSharing(private val context: Context) {
-    
+
     companion object {
         private const val TAG = "ReceiptSharing"
     }
-    
+
     private val imageGenerator = ReceiptImageGenerator(context)
     private val pdfGenerator = ReceiptPdfGenerator(context)
-    
+
     /**
      * Share receipt to WhatsApp (image + text)
      */
@@ -1103,21 +1103,21 @@ class ReceiptSharing(private val context: Context) {
             // Generate receipt image
             val bitmap = imageGenerator.generateReceiptBitmap(transaction, items, storeName)
                 ?: return@withContext Result.failure(Exception("Failed to generate receipt image"))
-            
+
             // Save to file
             val imageFile = imageGenerator.saveBitmapToFile(bitmap)
                 ?: return@withContext Result.failure(Exception("Failed to save receipt image"))
-            
+
             // Get URI
             val uri = FileProvider.getUriForFile(
                 context,
                 "${context.packageName}.fileprovider",
                 imageFile
             )
-            
+
             // Generate text message
             val textMessage = generateReceiptText(transaction, items)
-            
+
             // Create WhatsApp intent
             val whatsappIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "image/*"
@@ -1126,7 +1126,7 @@ class ReceiptSharing(private val context: Context) {
                 putExtra(Intent.EXTRA_TEXT, textMessage)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            
+
             // Check if WhatsApp is installed
             if (whatsappIntent.resolveActivity(context.packageManager) != null) {
                 context.startActivity(whatsappIntent)
@@ -1135,13 +1135,13 @@ class ReceiptSharing(private val context: Context) {
             } else {
                 Result.failure(Exception("WhatsApp not installed"))
             }
-            
+
         } catch (e: Exception) {
             Log.e(TAG, "Error sharing to WhatsApp: ${e.message}", e)
             Result.failure(e)
         }
     }
-    
+
     /**
      * Share receipt to Email (PDF + text)
      */
@@ -1154,26 +1154,26 @@ class ReceiptSharing(private val context: Context) {
         try {
             // Generate receipt HTML
             val html = pdfGenerator.generateReceiptHtml(transaction, items, storeName)
-            
+
             // TODO: Convert HTML to PDF and attach
             // For now, share as text
-            
+
             val emailIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "message/rfc822"
                 putExtra(Intent.EXTRA_EMAIL, arrayOf(recipientEmail))
                 putExtra(Intent.EXTRA_SUBJECT, "Receipt #${transaction.id}")
                 putExtra(Intent.EXTRA_TEXT, generateReceiptText(transaction, items))
             }
-            
+
             context.startActivity(Intent.createChooser(emailIntent, "Send Receipt"))
             Result.success(Unit)
-            
+
         } catch (e: Exception) {
             Log.e(TAG, "Error sharing to Email: ${e.message}", e)
             Result.failure(e)
         }
     }
-    
+
     /**
      * Share receipt to SMS (text only)
      */
@@ -1184,21 +1184,21 @@ class ReceiptSharing(private val context: Context) {
     ): Result<Unit> = withContext(Dispatchers.Main) {
         try {
             val textMessage = generateReceiptText(transaction, items)
-            
+
             val smsIntent = Intent(Intent.ACTION_SENDTO).apply {
                 data = Uri.parse("smsto:$phoneNumber")
                 putExtra("sms_body", textMessage)
             }
-            
+
             context.startActivity(smsIntent)
             Result.success(Unit)
-            
+
         } catch (e: Exception) {
             Log.e(TAG, "Error sharing to SMS: ${e.message}", e)
             Result.failure(e)
         }
     }
-    
+
     /**
      * Save receipt as image for offline sharing
      */
@@ -1210,47 +1210,47 @@ class ReceiptSharing(private val context: Context) {
         try {
             val bitmap = imageGenerator.generateReceiptBitmap(transaction, items, storeName)
                 ?: return@withContext Result.failure(Exception("Failed to generate bitmap"))
-            
+
             val file = imageGenerator.saveBitmapToFile(bitmap)
                 ?: return@withContext Result.failure(Exception("Failed to save file"))
-            
+
             Result.success(file)
-            
+
         } catch (e: Exception) {
             Log.e(TAG, "Error saving receipt image: ${e.message}", e)
             Result.failure(e)
         }
     }
-    
+
     private fun generateReceiptText(
         transaction: Models.Transaction,
         items: List<Models.TransactionItem>
     ): String {
         val subtotal = items.sumOf { it.amount }
         val total = subtotal  // Add tax if applicable
-        
+
         val itemsText = items.joinToString("\n") { item ->
             "${item.name}\n  ${item.quantity}x @ Rp ${String.format("%,.0f", item.price)} = Rp ${String.format("%,.0f", item.amount)}"
         }
-        
+
         return """
             ===== STRUK PEMBAYARAN =====
             No: ${transaction.id}
             Waktu: ${formatDateTime(transaction.createdAt)}
-            
+
             DAFTAR ITEM:
             $itemsText
-            
+
             ===== TOTAL =====
             Subtotal: Rp ${String.format("%,.0f", subtotal)}
             TOTAL: Rp ${String.format("%,.0f", total)}
-            
+
             Metode: ${transaction.paymentMethod.uppercase()}
-            
+
             Terima Kasih!
         """.trimIndent()
     }
-    
+
     private fun formatDateTime(millis: Long): String {
         val sdf = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss", java.util.Locale("id", "ID"))
         return sdf.format(java.util.Date(millis))
@@ -1272,7 +1272,7 @@ Row(
     horizontalArrangement = Arrangement.spacedBy(8.dp)
 ) {
     Button(
-        onClick = { 
+        onClick = {
             viewModelScope.launch {
                 receiptSharing.shareToWhatsApp(
                     transaction = transaction,
@@ -1284,7 +1284,7 @@ Row(
     ) {
         Text("📱 WhatsApp")
     }
-    
+
     Button(
         onClick = {
             viewModelScope.launch {
@@ -1299,7 +1299,7 @@ Row(
     ) {
         Text("✉️ Email")
     }
-    
+
     Button(
         onClick = {
             viewModelScope.launch {
@@ -1322,7 +1322,7 @@ Row(
 dependencies {
     // File sharing
     implementation 'androidx.core:core:1.10.1'
-    
+
     // PDF generation (optional)
     // implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
 }

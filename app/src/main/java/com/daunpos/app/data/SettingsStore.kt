@@ -33,11 +33,40 @@ class SettingsStore(context: Context) {
     private val _audioNotifEnabled = MutableStateFlow(prefs.getBoolean("audio_notif_enabled", true))
     val audioNotifEnabled: StateFlow<Boolean> = _audioNotifEnabled.asStateFlow()
 
+    private val _webhookEnabled = MutableStateFlow(loadWebhookEnabled(_activeBusinessId.value))
+    val webhookEnabled: StateFlow<Boolean> = _webhookEnabled.asStateFlow()
+
+    private val _webhookUrl = MutableStateFlow(loadWebhookUrl(_activeBusinessId.value))
+    val webhookUrl: StateFlow<String> = _webhookUrl.asStateFlow()
+
+    private val _webhookApiKey = MutableStateFlow(loadWebhookApiKey(_activeBusinessId.value))
+    val webhookApiKey: StateFlow<String> = _webhookApiKey.asStateFlow()
+
+    private val _webhookWhatsAppEnabled = MutableStateFlow(loadWebhookWhatsAppEnabled(_activeBusinessId.value))
+    val webhookWhatsAppEnabled: StateFlow<Boolean> = _webhookWhatsAppEnabled.asStateFlow()
+
+    private val _telegramSyncToken = MutableStateFlow(loadTelegramSyncToken(_activeBusinessId.value))
+    val telegramSyncToken: StateFlow<String> = _telegramSyncToken.asStateFlow()
+
+    private val _telegramChatTitle = MutableStateFlow(loadTelegramChatTitle(_activeBusinessId.value))
+    val telegramChatTitle: StateFlow<String> = _telegramChatTitle.asStateFlow()
+
     private val _onlineBarcodeLookupEnabled = MutableStateFlow(prefs.getBoolean("online_barcode_lookup_enabled", true))
     val onlineBarcodeLookupEnabled: StateFlow<Boolean> = _onlineBarcodeLookupEnabled.asStateFlow()
 
     private val _ownerLockConfig = MutableStateFlow(loadOwnerLockConfig())
     val ownerLockConfig: StateFlow<com.daunpos.app.data.security.OwnerLockConfig> = _ownerLockConfig.asStateFlow()
+
+    private val _hasOwnerRecoveryPhrase = MutableStateFlow(
+        !prefs.getString("owner_recovery_phrase_hash", null).isNullOrBlank()
+    )
+    val hasOwnerRecoveryPhrase: StateFlow<Boolean> = _hasOwnerRecoveryPhrase.asStateFlow()
+
+    private val _isCashierMode = MutableStateFlow(prefs.getBoolean("cashier_delegation_mode", false))
+    val isCashierMode: StateFlow<Boolean> = _isCashierMode.asStateFlow()
+
+    private val _activeCashierName = MutableStateFlow(prefs.getString("active_cashier_name", "Kasir") ?: "Kasir")
+    val activeCashierName: StateFlow<String> = _activeCashierName.asStateFlow()
 
     private val _fnbTrackStock = MutableStateFlow(loadFnbTrackStock(_activeBusinessId.value))
     val fnbTrackStock: StateFlow<Boolean> = _fnbTrackStock.asStateFlow()
@@ -110,6 +139,12 @@ class SettingsStore(context: Context) {
         _fnbTables.value = loadFnbTables(businessId)
         _retailCustomerTiers.value = loadRetailCustomerTiers(businessId)
         _promoRules.value = loadPromoRules(businessId)
+        _webhookEnabled.value = loadWebhookEnabled(businessId)
+        _webhookUrl.value = loadWebhookUrl(businessId)
+        _webhookApiKey.value = loadWebhookApiKey(businessId)
+        _webhookWhatsAppEnabled.value = loadWebhookWhatsAppEnabled(businessId)
+        _telegramSyncToken.value = loadTelegramSyncToken(businessId)
+        _telegramChatTitle.value = loadTelegramChatTitle(businessId)
     }
 
     fun setUniversalNotifMode(enabled: Boolean) {
@@ -120,6 +155,78 @@ class SettingsStore(context: Context) {
     fun setAudioNotifEnabled(enabled: Boolean) {
         _audioNotifEnabled.value = enabled
         prefs.edit().putBoolean("audio_notif_enabled", enabled).apply()
+    }
+
+    fun saveWebhookConfig(enabled: Boolean, url: String, apiKey: String) {
+        val bid = _activeBusinessId.value ?: "default"
+        val cleanUrl = url.trim()
+        val cleanKey = apiKey.trim()
+        _webhookEnabled.value = enabled
+        _webhookUrl.value = cleanUrl
+        _webhookApiKey.value = cleanKey
+        prefs.edit()
+            .putBoolean("byok_webhook_enabled_$bid", enabled)
+            .putString("byok_webhook_url_$bid", cleanUrl)
+            .putString("byok_webhook_api_key_$bid", cleanKey)
+            .apply()
+    }
+
+    private fun loadWebhookEnabled(businessId: String?): Boolean {
+        val bid = businessId ?: "default"
+        return prefs.getBoolean("byok_webhook_enabled_$bid", false)
+    }
+
+    private fun loadWebhookUrl(businessId: String?): String {
+        val bid = businessId ?: "default"
+        return prefs.getString("byok_webhook_url_$bid", "") ?: ""
+    }
+
+    private fun loadWebhookApiKey(businessId: String?): String {
+        val bid = businessId ?: "default"
+        return prefs.getString("byok_webhook_api_key_$bid", "") ?: ""
+    }
+
+    fun setWebhookWhatsAppEnabled(enabled: Boolean) {
+        val bid = _activeBusinessId.value ?: "default"
+        _webhookWhatsAppEnabled.value = enabled
+        prefs.edit().putBoolean("byok_webhook_whatsapp_enabled_$bid", enabled).apply()
+    }
+
+    private fun loadWebhookWhatsAppEnabled(businessId: String?): Boolean {
+        val bid = businessId ?: "default"
+        return prefs.getBoolean("byok_webhook_whatsapp_enabled_$bid", false)
+    }
+
+    fun saveTelegramPairing(syncToken: String, chatTitle: String) {
+        val bid = _activeBusinessId.value ?: "default"
+        val cleanToken = syncToken.trim()
+        val cleanTitle = chatTitle.trim().ifBlank { "Owner Telegram" }
+        _telegramSyncToken.value = cleanToken
+        _telegramChatTitle.value = cleanTitle
+        prefs.edit()
+            .putString("tg_sync_token_$bid", cleanToken)
+            .putString("tg_chat_title_$bid", cleanTitle)
+            .apply()
+    }
+
+    fun clearTelegramPairing() {
+        val bid = _activeBusinessId.value ?: "default"
+        _telegramSyncToken.value = ""
+        _telegramChatTitle.value = ""
+        prefs.edit()
+            .remove("tg_sync_token_$bid")
+            .remove("tg_chat_title_$bid")
+            .apply()
+    }
+
+    private fun loadTelegramSyncToken(businessId: String?): String {
+        val bid = businessId ?: "default"
+        return prefs.getString("tg_sync_token_$bid", "") ?: ""
+    }
+
+    private fun loadTelegramChatTitle(businessId: String?): String {
+        val bid = businessId ?: "default"
+        return prefs.getString("tg_chat_title_$bid", "") ?: ""
     }
 
     fun setOnlineBarcodeLookupEnabled(enabled: Boolean) {
@@ -135,13 +242,50 @@ class SettingsStore(context: Context) {
             .putString("owner_lock_pin_hash", config.pinHash)
             .putString("owner_lock_pin_salt", config.pinSalt)
             .putString("owner_lock_areas", areasJson)
+            .putBoolean("owner_lock_selfie_enabled", config.selfieAuditEnabled)
+            .putBoolean("owner_lock_selfie_checkout", config.selfieOnCheckout)
+            .putInt("owner_lock_retention_days", config.retentionDays)
             .apply()
+    }
+
+    fun setCashierMode(enabled: Boolean, cashierName: String? = null) {
+        _isCashierMode.value = enabled
+        val cleanName = cashierName?.trim()?.takeIf { it.isNotBlank() } ?: _activeCashierName.value
+        _activeCashierName.value = cleanName
+        prefs.edit()
+            .putBoolean("cashier_delegation_mode", enabled)
+            .putString("active_cashier_name", cleanName)
+            .apply()
+    }
+
+    fun saveOwnerRecoveryPhrase(phrase: String) {
+        val normalized = phrase.trim().lowercase()
+        if (normalized.length < 4) return
+        val hash = sha256Hex("daunpos_recovery_v1:$normalized")
+        prefs.edit().putString("owner_recovery_phrase_hash", hash).apply()
+        _hasOwnerRecoveryPhrase.value = true
+    }
+
+    fun verifyOwnerRecoveryPhrase(phrase: String): Boolean {
+        val saved = prefs.getString("owner_recovery_phrase_hash", null) ?: return false
+        val normalized = phrase.trim().lowercase()
+        if (normalized.isBlank()) return false
+        return saved == sha256Hex("daunpos_recovery_v1:$normalized")
+    }
+
+    private fun sha256Hex(input: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        return digest.digest(input.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
     }
 
     private fun loadOwnerLockConfig(): com.daunpos.app.data.security.OwnerLockConfig {
         val enabled = prefs.getBoolean("owner_lock_enabled", false)
         val hash = prefs.getString("owner_lock_pin_hash", "") ?: ""
         val salt = prefs.getString("owner_lock_pin_salt", "") ?: ""
+        val selfieEnabled = prefs.getBoolean("owner_lock_selfie_enabled", false)
+        val selfieCheckout = prefs.getBoolean("owner_lock_selfie_checkout", false)
+        val retentionDays = prefs.getInt("owner_lock_retention_days", 60).coerceIn(7, 365)
         val areas = runCatching {
             val raw = prefs.getString("owner_lock_areas", null)
                 ?: return@runCatching com.daunpos.app.data.security.ProtectedArea.defaultLockedSet()
@@ -154,7 +298,10 @@ class SettingsStore(context: Context) {
             enabled = enabled,
             pinHash = hash,
             pinSalt = salt,
-            lockedAreas = areas
+            lockedAreas = areas + com.daunpos.app.data.security.ProtectedArea.SECURITY_AND_PROFILE,
+            selfieAuditEnabled = selfieEnabled,
+            selfieOnCheckout = selfieCheckout,
+            retentionDays = retentionDays
         )
     }
 

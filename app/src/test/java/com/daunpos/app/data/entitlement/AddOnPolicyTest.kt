@@ -28,10 +28,39 @@ class AddOnPolicyTest {
     }
 
     @Test
+    fun whatsAppAutoSendIsEligibleForEveryPaidPlan() {
+        assertTrue(AddOnPolicy.isEligible(EntitlementProduct.WHATSAPP_AUTOSEND_MONTHLY, DaunPosPlan.PLUS))
+        assertTrue(AddOnPolicy.isEligible(EntitlementProduct.WHATSAPP_AUTOSEND_YEARLY, DaunPosPlan.PRO))
+        assertTrue(AddOnPolicy.isEligible(EntitlementProduct.WHATSAPP_AUTOSEND_MONTHLY, DaunPosPlan.LIFETIME))
+        assertFalse(AddOnPolicy.isEligible(EntitlementProduct.WHATSAPP_AUTOSEND_MONTHLY, DaunPosPlan.FREE))
+    }
+
+    @Test
+    fun whatsAppAutoSendResolvesOnlyWithPaidPlanAndVerifiedGrant() {
+        val now = 1_000L
+        val withPlus = EntitlementSnapshot(
+            grants = listOf(
+                EntitlementGrant(EntitlementProduct.PLUS_MONTHLY, EntitlementStatus.ACTIVE),
+                EntitlementGrant(EntitlementProduct.WHATSAPP_AUTOSEND_MONTHLY, EntitlementStatus.ACTIVE)
+            ),
+            isVerified = true
+        )
+        assertTrue(EntitlementResolver.resolve(withPlus, now).whatsAppAutoSendEnabled)
+
+        val addOnOnly = EntitlementSnapshot(
+            grants = listOf(EntitlementGrant(EntitlementProduct.WHATSAPP_AUTOSEND_MONTHLY, EntitlementStatus.ACTIVE)),
+            isVerified = true
+        )
+        assertFalse(EntitlementResolver.resolve(addOnOnly, now).whatsAppAutoSendEnabled)
+
+        assertFalse(EntitlementResolver.resolve(withPlus.copy(isVerified = false), now).whatsAppAutoSendEnabled)
+    }
+
+    @Test
     fun effectiveBusinessSlotQuotaExpandsOnlyForPro() {
         assertEquals(1, AddOnPolicy.effectiveBusinessSlotQuota(DaunPosPlan.FREE, 5))
         assertEquals(1, AddOnPolicy.effectiveBusinessSlotQuota(DaunPosPlan.PLUS, 5))
-        assertEquals(1, AddOnPolicy.effectiveBusinessSlotQuota(DaunPosPlan.LIFETIME, 5))
+        assertEquals(3, AddOnPolicy.effectiveBusinessSlotQuota(DaunPosPlan.LIFETIME, 5))
 
         // Pro includes 3 workspaces base, plus add-on slots
         assertEquals(3, AddOnPolicy.effectiveBusinessSlotQuota(DaunPosPlan.PRO, 0))

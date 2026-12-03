@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -86,7 +88,7 @@ import com.daunpos.app.ui.theme.InkSoft
 import com.daunpos.app.ui.theme.Line
 import com.daunpos.app.ui.theme.LineSoft
 import com.daunpos.app.ui.theme.Mint
-import com.daunpos.app.ui.theme.isTablet
+import com.daunpos.app.ui.theme.isExpandedTablet
 
 private data class PlanFeatureItem(
     val icon: ImageVector,
@@ -101,7 +103,7 @@ fun PricingScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
-    val isTablet = LocalConfiguration.current.isTablet
+    val isTablet = LocalConfiguration.current.isExpandedTablet
 
     LaunchedEffect(state.feedbackMessage) {
         state.feedbackMessage?.let {
@@ -145,24 +147,24 @@ fun PricingScreen(
             )
             DaunPosPlan.LIFETIME -> listOf(
                 PlanFeatureItem(
-                    icon = Icons.Filled.WorkspacePremium,
-                    title = "Bayar Sekali, Miliki Selamanya",
-                    description = "Lisensi permanen tanpa biaya langganan bulanan atau tahunan berulang."
+                    icon = Icons.Filled.Storefront,
+                    title = "3 Workspace Usaha Sekaligus (3-in-1)",
+                    description = "Kelola Kuliner (F&B), Retail, dan Jasa dalam 1 HP selamanya."
                 ),
                 PlanFeatureItem(
-                    icon = Icons.Filled.CheckCircle,
-                    title = "Bebas Iklan Permanen",
-                    description = "Kasir bebas iklan seumur hidup untuk 1 workspace usaha Anda."
+                    icon = Icons.Filled.WorkspacePremium,
+                    title = "Bayar Sekali, Bebas Iklan & Tanpa Watermark",
+                    description = "Lisensi permanen tanpa biaya bulanan berulang, struk bersih tanpa logo DaunPOS."
                 ),
                 PlanFeatureItem(
                     icon = Icons.Filled.PointOfSale,
-                    title = "Seluruh Fitur Inti POS",
-                    description = "Kasir lengkap, struk thermal, laporan penjualan, dan database lokal."
+                    title = "Seluruh Fitur Inti POS + BYOK Webhook",
+                    description = "QRIS suara, anti-fraud kamera audit, barcode, laporan, & webhook server sendiri."
                 ),
                 PlanFeatureItem(
                     icon = Icons.Filled.Security,
-                    title = "Pemeliharaan Seumur Hidup",
-                    description = "Termasuk perbaikan bug, pembaruan keamanan, dan kompatibilitas."
+                    title = "Opsional Add-on Pantau Telegram 2-Arah",
+                    description = "Harga khusus pemilik Lifetime cuma Rp9.900/bln atau Rp99.000/thn."
                 )
             )
             else -> listOf(
@@ -206,9 +208,9 @@ fun PricingScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     val buttonLabel = when (selectedPlan) {
-                        DaunPosPlan.PRO -> if (isYearly) "Langganan Pro · Rp199.000/tahun" else "Langganan Pro · Rp19.900/bulan"
-                        DaunPosPlan.LIFETIME -> "Beli Lisensi Lifetime · Rp99.000"
-                        else -> if (isYearly) "Langganan Plus · Rp99.000/tahun" else "Langganan Plus · Rp9.900/bulan"
+                        DaunPosPlan.PRO -> if (isYearly) "Langganan Pro + Online · Rp399.000/tahun" else "Langganan Pro + Online · Rp39.900/bulan"
+                        DaunPosPlan.LIFETIME -> "Beli Lisensi Lifetime · Rp300.000"
+                        else -> if (isYearly) "Langganan Plus + Online · Rp199.000/tahun" else "Langganan Plus + Online · Rp19.900/bulan"
                     }
 
                     DaunPOSButton(
@@ -270,7 +272,7 @@ fun PricingScreen(
                         .fillMaxWidth()
                         .background(DaunHeaderSoftBrush)
                         .statusBarsPadding()
-                        .padding(horizontal = if (isTablet) 28.dp else 20.dp, vertical = 14.dp),
+                        .padding(horizontal = if (isTablet) 24.dp else 20.dp, vertical = if (isTablet) 8.dp else 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(
@@ -282,13 +284,13 @@ fun PricingScreen(
                             icon = Icons.Filled.Close,
                             contentDescription = "Tutup",
                             onClick = onBack,
-                            size = 36.dp
+                            size = 34.dp
                         )
                         if (isTablet) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                DaunPOSLogoMark(size = 38.dp)
-                                Spacer(Modifier.width(9.dp))
-                                Text("DaunPOS", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = GreenDeep)
+                                DaunPOSLogoMark(size = 30.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Text("DaunPOS", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = GreenDeep)
                             }
                         }
                         SoftPillBadge(
@@ -308,18 +310,18 @@ fun PricingScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(if (isTablet) 4.dp else 12.dp))
                     Text(
                         text = if (isTablet) "Pilih Paket Terbaik untuk Bisnis Anda" else "Upgrade DaunPOS",
-                        style = if (isTablet) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall,
+                        style = if (isTablet) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Ink,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = "Kelola usaha lebih tenang, 100% bebas iklan & siap berkembang.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = InkSoft,
                         textAlign = TextAlign.Center
                     )
@@ -400,27 +402,28 @@ fun PricingScreen(
             }
 
             if (isTablet) {
-                // Tablet 3-Column Comparison Grid
+                // Tablet 3-Column Comparison Grid (equal-height cards, 1-screen fit on Landscape)
                 item {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 28.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            .height(androidx.compose.foundation.layout.IntrinsicSize.Max)
+                            .padding(horizontal = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         TabletTierCard(
                             title = "DaunPOS Plus",
-                            badge = "POPULER",
+                            badge = "POPULER + ONLINE",
                             badgeBg = GreenAccent,
                             badgeFg = Color(0xFF1A4B1C),
-                            price = if (isYearly) "Rp99.000" else "Rp9.900",
+                            price = if (isYearly) "Rp199.000" else "Rp19.900",
                             period = if (isYearly) "/ tahun" else "/ bulan",
-                            desc = "Kasir bebas iklan untuk 1 usaha yang terus berkembang.",
+                            desc = "Kasir bebas iklan + Pantau Online Telegram 2-Arah untuk 1 usaha.",
                             bullets = listOf(
-                                "100% Bebas Iklan",
-                                "1 Workspace Usaha Maksimal",
-                                "Otomatis dapat pembaruan fitur baru",
-                                "Dukungan Add-on Hapus Watermark"
+                                "100% Bebas Iklan (1 Workspace Usaha)",
+                                "Termasuk Pantau Online Telegram 2-Arah",
+                                "Notif Omzet, Void & Anti-Fraud ke HP Owner",
+                                "Tarik Laporan /hari_ini & Export CSV kapan saja"
                             ),
                             ctaLabel = "Pilih DaunPOS Plus",
                             featured = false,
@@ -434,16 +437,16 @@ fun PricingScreen(
                         )
                         TabletTierCard(
                             title = "DaunPOS Pro",
-                            badge = "MULTI-USAHA",
+                            badge = "MULTI-USAHA + ONLINE",
                             badgeBg = GreenDeep,
                             badgeFg = Color.White,
-                            price = if (isYearly) "Rp199.000" else "Rp19.900",
+                            price = if (isYearly) "Rp399.000" else "Rp39.900",
                             period = if (isYearly) "/ tahun" else "/ bulan",
-                            desc = "Kelola hingga 3 bisnis sekaligus & struk bersih tanpa watermark.",
+                            desc = "Kelola hingga 3 bisnis sekaligus, tanpa watermark + Pantau Online 3 toko.",
                             bullets = listOf(
                                 "3 Workspace Bisnis (F&B, Retail, Jasa)",
-                                "Hapus Watermark Sudah Termasuk",
-                                "100% Bebas Iklan di semua workspace",
+                                "Termasuk Pantau Online Telegram 2-Arah (3 Toko)",
+                                "Hapus Watermark & 100% Bebas Iklan",
                                 "Dukungan Add-on Tambah Slot Usaha"
                             ),
                             ctaLabel = "Langganan DaunPOS Pro",
@@ -457,18 +460,19 @@ fun PricingScreen(
                             modifier = Modifier.weight(1.06f)
                         )
                         TabletTierCard(
-                            title = "DaunPOS Lifetime",
-                            badge = "SEKALI BAYAR",
+                            title = "Pro Lifetime",
+                            badge = "HEMAT 50%",
                             badgeBg = AmberSoft,
                             badgeFg = Amber,
-                            price = "Rp99.000",
+                            price = "Rp300.000",
+                            originalPrice = "Rp600.000",
                             period = "sekali bayar",
-                            desc = "Lisensi permanen tanpa biaya langganan bulanan berulang.",
+                            desc = "Lisensi permanen 3 usaha (F&B, Retail, Jasa) + Tanpa Watermark + BYOK.",
                             bullets = listOf(
-                                "Bayar Sekali, Miliki Selamanya",
-                                "Bebas Iklan Permanen (1 Usaha)",
-                                "Seluruh Fitur Inti POS Lengkap",
-                                "Pemeliharaan & Keamanan Seumur Hidup"
+                                "3 Workspace Usaha Sekaligus (F&B, Retail, Jasa)",
+                                "Bebas Iklan & Tanpa Watermark Selamanya",
+                                "Gratis Integrasi BYOK Webhook / Server Sendiri",
+                                "Opsional Add-on Pantau Telegram Rp9.900/bln"
                             ),
                             ctaLabel = "Beli Lisensi Lifetime",
                             featured = false,
@@ -492,6 +496,16 @@ fun PricingScreen(
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         AddOnLuxuryCard(
+                            title = "Add-on Pantau Online Telegram 2-Arah",
+                            subtitle = if (isYearly) "Rp99.000 / tahun · Harga Khusus Pemilik Lifetime" else "Rp9.900 / bulan · Harga Khusus Pemilik Lifetime",
+                            ctaText = "Aktifkan Online",
+                            onClick = {
+                                val prod = if (isYearly) EntitlementProduct.PLUS_YEARLY else EntitlementProduct.PLUS_MONTHLY
+                                viewModel.selectAddOn(prod)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        AddOnLuxuryCard(
                             title = "Add-on Hapus Watermark Struk",
                             subtitle = if (isYearly) "Rp39.000 / tahun · Untuk paket Plus" else "Rp3.900 / bulan · Untuk paket Plus",
                             ctaText = "Beli Add-on",
@@ -511,6 +525,12 @@ fun PricingScreen(
                             },
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                }
+
+                item {
+                    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
+                        WhatsAppAddOnCard(isYearly = isYearly, viewModel = viewModel, modifier = Modifier.fillMaxWidth())
                     }
                 }
 
@@ -541,34 +561,35 @@ fun PricingScreen(
                     ) {
                         PlanRadioCard(
                             title = "DaunPOS Plus",
-                            badge = "POPULER",
+                            badge = "POPULER + ONLINE",
                             badgeColor = GreenAccent,
                             badgeTextColor = Color(0xFF1A4B1C),
-                            subtitle = "1 Usaha · 100% Bebas Iklan",
-                            price = if (isYearly) "Rp99.000" else "Rp9.900",
+                            subtitle = "1 Usaha · Bebas Iklan · Pantau Telegram 2-Arah",
+                            price = if (isYearly) "Rp199.000" else "Rp19.900",
                             period = if (isYearly) "/ tahun" else "/ bulan",
                             isSelected = selectedPlan == DaunPosPlan.PLUS,
                             onClick = { viewModel.setSelectedPlan(DaunPosPlan.PLUS) }
                         )
                         PlanRadioCard(
                             title = "DaunPOS Pro",
-                            badge = "MULTI-USAHA",
+                            badge = "MULTI-USAHA + ONLINE",
                             badgeColor = GreenDeep,
                             badgeTextColor = Color.White,
-                            subtitle = "3 Usaha · Hapus Watermark",
-                            price = if (isYearly) "Rp199.000" else "Rp19.900",
+                            subtitle = "3 Usaha · Tanpa Watermark · Pantau Telegram",
+                            price = if (isYearly) "Rp399.000" else "Rp39.900",
                             period = if (isYearly) "/ tahun" else "/ bulan",
                             isSelected = selectedPlan == DaunPosPlan.PRO,
                             onClick = { viewModel.setSelectedPlan(DaunPosPlan.PRO) }
                         )
                         PlanRadioCard(
-                            title = "DaunPOS Lifetime",
-                            badge = "SEKALI BAYAR",
+                            title = "Pro Lifetime",
+                            badge = "HEMAT 50%",
                             badgeColor = AmberSoft,
                             badgeTextColor = Amber,
-                            subtitle = "1 Usaha · Bebas Iklan Selamanya",
-                            price = "Rp99.000",
-                            period = "sekali",
+                            subtitle = "3 Usaha · Tanpa Watermark · Sekali Bayar Selamanya",
+                            price = "Rp300.000",
+                            originalPrice = "Rp600.000",
+                            period = "sekali bayar",
                             isSelected = selectedPlan == DaunPosPlan.LIFETIME,
                             onClick = { viewModel.setSelectedPlan(DaunPosPlan.LIFETIME) }
                         )
@@ -617,7 +638,7 @@ fun PricingScreen(
                 }
 
                 // Phone: Contextual Add-on Card
-                if (selectedPlan == DaunPosPlan.PLUS || selectedPlan == DaunPosPlan.PRO) {
+                if (selectedPlan == DaunPosPlan.PLUS || selectedPlan == DaunPosPlan.PRO || selectedPlan == DaunPosPlan.LIFETIME) {
                     item {
                         Box(
                             modifier = Modifier
@@ -625,35 +646,83 @@ fun PricingScreen(
                                 .fillMaxWidth()
                                 .widthIn(max = 600.dp)
                         ) {
-                            if (selectedPlan == DaunPosPlan.PLUS) {
-                                AddOnLuxuryCard(
-                                    title = "Add-on Hapus Watermark Struk",
-                                    subtitle = if (isYearly) "Rp39.000 / tahun · Khusus Plus" else "Rp3.900 / bulan · Khusus Plus",
-                                    ctaText = "Beli Add-on",
-                                    onClick = {
-                                        val prod = if (isYearly) EntitlementProduct.REMOVE_BRANDING_YEARLY else EntitlementProduct.REMOVE_BRANDING_MONTHLY
-                                        viewModel.selectAddOn(prod)
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            } else {
-                                AddOnLuxuryCard(
-                                    title = "Add-on Tambah Slot Usaha (+1)",
-                                    subtitle = if (isYearly) "Rp49.000 / slot / tahun · Khusus Pro" else "Rp4.900 / slot / bulan · Khusus Pro",
-                                    ctaText = "Tambah",
-                                    onClick = {
-                                        val prod = if (isYearly) EntitlementProduct.ADDITIONAL_BUSINESS_SLOT_YEARLY else EntitlementProduct.ADDITIONAL_BUSINESS_SLOT_MONTHLY
-                                        viewModel.selectAddOn(prod)
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                            when (selectedPlan) {
+                                DaunPosPlan.LIFETIME -> {
+                                    AddOnLuxuryCard(
+                                        title = "Add-on Pantau Online Telegram 2-Arah",
+                                        subtitle = if (isYearly) "Rp99.000 / tahun · Harga Khusus Lifetime (Notif + Report 2-Arah)" else "Rp9.900 / bulan · Harga Khusus Lifetime (Notif + Report 2-Arah)",
+                                        ctaText = "Add-on Online",
+                                        onClick = {
+                                            val prod = if (isYearly) EntitlementProduct.PLUS_YEARLY else EntitlementProduct.PLUS_MONTHLY
+                                            viewModel.selectAddOn(prod)
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                DaunPosPlan.PLUS -> {
+                                    AddOnLuxuryCard(
+                                        title = "Add-on Hapus Watermark Struk",
+                                        subtitle = if (isYearly) "Rp39.000 / tahun · Khusus Plus" else "Rp3.900 / bulan · Khusus Plus",
+                                        ctaText = "Beli Add-on",
+                                        onClick = {
+                                            val prod = if (isYearly) EntitlementProduct.REMOVE_BRANDING_YEARLY else EntitlementProduct.REMOVE_BRANDING_MONTHLY
+                                            viewModel.selectAddOn(prod)
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                else -> {
+                                    AddOnLuxuryCard(
+                                        title = "Add-on Tambah Slot Usaha (+1)",
+                                        subtitle = if (isYearly) "Rp49.000 / slot / tahun · Khusus Pro" else "Rp4.900 / slot / bulan · Khusus Pro",
+                                        ctaText = "Tambah",
+                                        onClick = {
+                                            val prod = if (isYearly) EntitlementProduct.ADDITIONAL_BUSINESS_SLOT_YEARLY else EntitlementProduct.ADDITIONAL_BUSINESS_SLOT_MONTHLY
+                                            viewModel.selectAddOn(prod)
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
                             }
+                        }
+                    }
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 20.dp)
+                                .fillMaxWidth()
+                                .widthIn(max = 600.dp)
+                        ) {
+                            WhatsAppAddOnCard(isYearly = isYearly, viewModel = viewModel, modifier = Modifier.fillMaxWidth())
                         }
                     }
                 }
             }
         }
     }
+}
+
+/** Add-on WhatsApp otomatis (API resmi Meta) untuk semua paket berbayar. */
+@Composable
+private fun WhatsAppAddOnCard(
+    isYearly: Boolean,
+    viewModel: PricingViewModel,
+    modifier: Modifier = Modifier
+) {
+    AddOnLuxuryCard(
+        title = "Add-on WhatsApp Otomatis (API Resmi)",
+        subtitle = if (isYearly) {
+            "Rp299.000 / tahun · Kirim struk, brosur & produk digital ke WA pelanggan · Plus, Pro & Lifetime"
+        } else {
+            "Rp29.900 / bulan · Kirim struk, brosur & produk digital ke WA pelanggan · Plus, Pro & Lifetime"
+        },
+        ctaText = "Aktifkan WA",
+        onClick = {
+            val prod = if (isYearly) EntitlementProduct.WHATSAPP_AUTOSEND_YEARLY else EntitlementProduct.WHATSAPP_AUTOSEND_MONTHLY
+            viewModel.selectAddOn(prod)
+        },
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -671,7 +740,8 @@ private fun TabletTierCard(
     amberAccent: Boolean,
     enabled: Boolean,
     onSelect: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    originalPrice: String? = null
 ) {
     val shape = RoundedCornerShape(22.dp)
     Column(
@@ -689,67 +759,77 @@ private fun TabletTierCard(
         if (featured) {
             Box(Modifier.fillMaxWidth().height(5.dp).background(DaunBrandGradientBrush))
         }
-        Column(Modifier.padding(22.dp)) {
+        Column(Modifier.padding(16.dp).fillMaxHeight()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Ink)
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = Ink)
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .background(badgeBg)
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
                 ) {
-                    Text(badge, color = badgeFg, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(badge, color = badgeFg, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(price, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = if (featured) GreenDeep else Ink)
-                Spacer(Modifier.width(4.dp))
-                Text(period, fontSize = 12.sp, color = InkSoft, modifier = Modifier.padding(bottom = 4.dp))
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(price, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = if (featured) GreenDeep else Ink)
+                if (originalPrice != null) {
+                    Text(
+                        text = originalPrice,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = InkSoft,
+                        textDecoration = TextDecoration.LineThrough,
+                        modifier = Modifier.padding(bottom = 3.dp)
+                    )
+                }
+                Text(period, fontSize = 11.5.sp, color = InkSoft, modifier = Modifier.padding(bottom = 3.dp))
             }
-            Spacer(Modifier.height(6.dp))
-            Text(desc, fontSize = 12.sp, color = InkSoft, lineHeight = 17.sp)
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(4.dp))
+            Text(desc, fontSize = 11.5.sp, color = InkSoft, lineHeight = 15.5.sp, maxLines = 2)
+            Spacer(Modifier.height(10.dp))
             HorizontalDivider(color = if (featured) Mint else LineSoft)
-            Spacer(Modifier.height(14.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Spacer(Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 bullets.forEach { b ->
-                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         Icon(
                             Icons.Filled.Check,
                             contentDescription = null,
                             tint = if (amberAccent) Amber else GreenDeep,
-                            modifier = Modifier.size(16.dp).padding(top = 2.dp)
+                            modifier = Modifier.size(15.dp).padding(top = 1.dp)
                         )
-                        Text(b, fontSize = 12.5.sp, color = Ink, fontWeight = if (featured) FontWeight.Medium else FontWeight.Normal)
+                        Text(b, fontSize = 12.sp, color = Ink, fontWeight = if (featured) FontWeight.Medium else FontWeight.Normal, lineHeight = 16.sp)
                     }
                 }
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(12.dp))
             if (featured) {
                 DaunPOSButton(
                     onClick = onSelect,
                     enabled = enabled,
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                    modifier = Modifier.fillMaxWidth().height(44.dp)
                 ) {
-                    Text(ctaLabel, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = Color.White)
+                    Text(ctaLabel, fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = Color.White)
                 }
             } else {
                 DaunPOSButton(
                     onClick = onSelect,
                     enabled = enabled,
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (amberAccent) AmberSoft else GreenSoft,
                         contentColor = if (amberAccent) Color(0xFF9A5B00) else GreenDeep
                     ),
                     border = BorderStroke(1.dp, if (amberAccent) Color(0xFFF2DCAC) else Mint)
                 ) {
-                    Text(ctaLabel, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                    Text(ctaLabel, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
             }
         }
@@ -796,7 +876,8 @@ private fun PlanRadioCard(
     price: String,
     period: String,
     isSelected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    originalPrice: String? = null
 ) {
     val shape = RoundedCornerShape(18.dp)
     Box(
@@ -859,6 +940,16 @@ private fun PlanRadioCard(
             Spacer(Modifier.width(8.dp))
 
             Column(horizontalAlignment = Alignment.End) {
+                if (originalPrice != null) {
+                    Text(
+                        text = originalPrice,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = InkSoft,
+                        textDecoration = TextDecoration.LineThrough,
+                        maxLines = 1
+                    )
+                }
                 Text(
                     text = price,
                     fontWeight = FontWeight.ExtraBold,

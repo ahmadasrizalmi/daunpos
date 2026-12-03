@@ -48,6 +48,7 @@ object EntitlementResolver {
         }
 
         val removeBranding = plan == DaunPosPlan.PRO ||
+            plan == DaunPosPlan.LIFETIME ||
             (plan == DaunPosPlan.PLUS && activeProducts.any {
                 it == EntitlementProduct.REMOVE_BRANDING_MONTHLY ||
                     it == EntitlementProduct.REMOVE_BRANDING_YEARLY
@@ -57,7 +58,11 @@ object EntitlementResolver {
             plan = plan,
             additionalBusinessSlots = additionalSlots,
             removeBrandingEnabled = removeBranding,
-            hasLifetimeLicense = hasLifetime
+            hasLifetimeLicense = hasLifetime,
+            whatsAppAutoSendEnabled = plan != DaunPosPlan.FREE && activeProducts.any {
+                it == EntitlementProduct.WHATSAPP_AUTOSEND_MONTHLY ||
+                    it == EntitlementProduct.WHATSAPP_AUTOSEND_YEARLY
+            }
         )
     }
 }

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.MiscellaneousServices
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material3.AlertDialog
@@ -158,6 +159,24 @@ fun MenuManagementScreen(
                         Icon(Icons.Filled.Print, contentDescription = null, tint = GreenDeep, modifier = Modifier.size(15.dp))
                         Text("Cetak Label", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = GreenDeep)
                     }
+                    Spacer(Modifier.width(8.dp))
+                }
+                if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(com.daunpos.app.ui.theme.DaunBrandGradientBrush)
+                            .clickable {
+                                editing = null
+                                showDialog = true
+                            }
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = "Tambah $itemLabel", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Text("Tambah $itemLabel", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    }
                 }
             }
 
@@ -229,32 +248,34 @@ fun MenuManagementScreen(
             }
         }
 
-        val fabShape = RoundedCornerShape(18.dp)
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(24.dp)
-                .size(58.dp)
-                .shadow(
-                    elevation = 8.dp,
-                    shape = fabShape,
-                    ambientColor = Color(0x452F7D32),
-                    spotColor = Color(0x452F7D32)
+        if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 840) {
+            val fabShape = RoundedCornerShape(18.dp)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(24.dp)
+                    .size(58.dp)
+                    .shadow(
+                        elevation = 8.dp,
+                        shape = fabShape,
+                        ambientColor = Color(0x452F7D32),
+                        spotColor = Color(0x452F7D32)
+                    )
+                    .clip(fabShape)
+                    .background(com.daunpos.app.ui.theme.DaunBrandGradientBrush)
+                    .clickable {
+                        editing = null
+                        showDialog = true
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.Add,
+                    contentDescription = "Tambah $itemLabel",
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp)
                 )
-                .clip(fabShape)
-                .background(com.daunpos.app.ui.theme.DaunBrandGradientBrush)
-                .clickable {
-                    editing = null
-                    showDialog = true
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                Icons.Filled.Add,
-                contentDescription = "Tambah $itemLabel",
-                tint = Color.White,
-                modifier = Modifier.size(28.dp)
-            )
+            }
         }
     }
 
@@ -277,6 +298,9 @@ fun MenuManagementScreen(
                     editing = dup
                 },
                 onDismiss = { showDialog = false },
+                onUploadDigitalFile = { fileName, mime, bytes, cb ->
+                    vm.uploadDigitalProductFile(fileName, mime, bytes, cb)
+                },
                 onSave = { product ->
                     vm.upsertProduct(product)
                     showDialog = false
@@ -368,6 +392,7 @@ private fun ProductRow(
                 if (!trackStock && product.unitLabel.isNotBlank()) add(product.unitLabel)
                 if (product.durationMinutes > 0) add(formatDurationMinutes(product.durationMinutes))
                 if (trackStock) add("Stok: ${product.stock} ${product.unitLabel}")
+                if (product.isDigital) add("File digital")
             }.joinToString(" · ")
             if (metadata.isNotBlank()) {
                 Text(
@@ -419,6 +444,14 @@ private fun ProductDialog(
     onDuplicateAddStock: (Product) -> Unit = {},
     onDuplicateEdit: (Product) -> Unit = {},
     onDismiss: () -> Unit,
+    onUploadDigitalFile: (
+        String,
+        String,
+        ByteArray,
+        (com.daunpos.app.data.DigitalFileUploadResult) -> Unit
+    ) -> Unit = { _, _, _, cb ->
+        cb(com.daunpos.app.data.DigitalFileUploadResult(false, message = "Upload tidak tersedia."))
+    },
     onSave: (Product) -> Unit
 ) {
     val isEdit = initial != null
@@ -456,6 +489,11 @@ private fun ProductDialog(
         )
     }
     var imageUrl by remember { mutableStateOf(initial?.imageUrl ?: "") }
+    var isDigital by remember { mutableStateOf(initial?.isDigital ?: false) }
+    var digitalFileUrl by remember { mutableStateOf(initial?.digitalFileUrl ?: "") }
+    var digitalFileName by remember { mutableStateOf(initial?.digitalFileName ?: "") }
+    var digitalUploadStatus by remember { mutableStateOf<String?>(null) }
+    var digitalUploading by remember { mutableStateOf(false) }
     var showUrlInput by remember { mutableStateOf(initial?.imageUrl?.startsWith("http", true) == true) }
     var imageError by remember { mutableStateOf<String?>(null) }
     var catExpanded by remember { mutableStateOf(false) }
@@ -500,6 +538,48 @@ private fun ProductDialog(
                 }.onFailure {
                     imageError = "Foto gagal disimpan. Coba pilih gambar lain."
                 }
+            }
+        }
+    }
+
+    // Pilih file produk digital (PDF/brosur/e-book) dari HP lalu unggah ke server BYOK.
+    val digitalFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        digitalUploading = true
+        digitalUploadStatus = "Mengunggah file ke server..."
+        imageScope.launch {
+            val picked = runCatching {
+                withContext(Dispatchers.IO) {
+                    val resolver = context.contentResolver
+                    val mime = resolver.getType(uri).orEmpty().ifBlank { "application/octet-stream" }
+                    val displayName = resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                        .orEmpty()
+                        .ifBlank { "file-${System.currentTimeMillis()}" }
+                    val size = resolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)
+                        ?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else -1L } ?: -1L
+                    if (size > com.daunpos.app.data.WebhookDeliveryClient.MAX_UPLOAD_BYTES) {
+                        error("File terlalu besar (maks. 20 MB). Tempel link Google Drive saja.")
+                    }
+                    val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: error("File tidak dapat dibaca.")
+                    Triple(displayName, mime, bytes)
+                }
+            }
+            picked.onSuccess { (fileName, mime, bytes) ->
+                onUploadDigitalFile(fileName, mime, bytes) { res ->
+                    digitalUploading = false
+                    digitalUploadStatus = res.message
+                    if (res.ok) {
+                        digitalFileUrl = res.url
+                        digitalFileName = res.fileName
+                    }
+                }
+            }.onFailure {
+                digitalUploading = false
+                digitalUploadStatus = it.message ?: "File gagal dibaca."
             }
         }
     }
@@ -1095,6 +1175,68 @@ private fun ProductDialog(
                     )
                 }
 
+                // Produk digital: file dikirim otomatis ke email / WhatsApp pelanggan saat transaksi lunas.
+                androidx.compose.material3.Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color(0xFFF8FAF8),
+                    shape = RoundedCornerShape(12.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Line)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Produk Digital / Bonus File", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Ink)
+                                Text(
+                                    "Brosur, katalog, e-book, voucher, atau APK dikirim otomatis via Email & WhatsApp setelah lunas.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkSoft
+                                )
+                            }
+                            Switch(
+                                checked = isDigital,
+                                onCheckedChange = { isDigital = it },
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = GreenDeep)
+                            )
+                        }
+                        if (isDigital) {
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { digitalFilePicker.launch(arrayOf("application/pdf", "image/*", "application/zip", "application/vnd.android.package-archive", "*/*")) },
+                                enabled = !digitalUploading,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp), tint = GreenDeep)
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (digitalUploading) "Mengunggah..." else "Pilih File dari HP (maks. 20 MB)", color = GreenDeep)
+                            }
+                            OutlinedTextField(
+                                value = digitalFileUrl,
+                                onValueChange = { digitalFileUrl = it.trim() },
+                                label = { Text("Link file (otomatis terisi / tempel link Drive)") },
+                                placeholder = { Text("https://drive.google.com/file/d/...") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = digitalFileName,
+                                onValueChange = { digitalFileName = it.take(80) },
+                                label = { Text("Nama file untuk pelanggan (opsional)") },
+                                placeholder = { Text("Brosur-DaunPOS.pdf") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                digitalUploadStatus
+                                    ?: "Link Google Drive harus diset \"Siapa saja yang memiliki link\". Upload dari HP butuh URL & API Key di Pengaturan > Auto-Kirim Produk Digital.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (digitalUploadStatus != null && !digitalUploading && digitalFileUrl.isBlank()) Danger else InkSoft
+                            )
+                        }
+                    }
+                }
+
 
             }
         },
@@ -1109,6 +1251,8 @@ private fun ProductDialog(
                         price == null || price <= 0 -> "Harga jual harus lebih besar dari nol."
                         trackStock && (stock == null || stock < 0) -> "Stok harus berupa angka nol atau lebih."
                         costPrice == null || costPrice < 0 -> "Isi harga modal; masukkan 0 jika tidak ada biaya modal langsung."
+                        isDigital && !(digitalFileUrl.startsWith("https://") || digitalFileUrl.startsWith("http://")) ->
+                            "Produk digital wajib punya file: pilih file dari HP atau tempel link https://."
                         else -> null
                     }
                     if (formError == null) {
@@ -1129,7 +1273,10 @@ private fun ProductDialog(
                                 description = description.trim(),
                                 unitLabel = unitLabel.trim().ifBlank {
                                     if (itemLabel == "Layanan") "layanan" else if (itemLabel == "Barang") "pcs" else "porsi"
-                                }
+                                },
+                                isDigital = isDigital,
+                                digitalFileUrl = if (isDigital) digitalFileUrl.trim() else "",
+                                digitalFileName = if (isDigital) digitalFileName.trim() else ""
                             )
                         )
                     }

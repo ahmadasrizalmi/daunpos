@@ -93,7 +93,7 @@ import com.daunpos.app.ui.theme.InkSoft
 import com.daunpos.app.ui.theme.LineSoft
 import com.daunpos.app.ui.theme.Mint
 import com.daunpos.app.ui.theme.ReceiptFontFamily
-import com.daunpos.app.ui.theme.isTablet
+import com.daunpos.app.ui.theme.isExpandedTablet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -121,7 +121,7 @@ fun ReportsScreen(
     onOpenDetail: (String) -> Unit
 ) {
     val config = LocalConfiguration.current
-    val isTablet = config.isTablet
+    val isTablet = config.isExpandedTablet
 
     val transactions by vm.transactions.collectAsState()
     val serviceInvoices by vm.serviceInvoices.collectAsState()
@@ -999,9 +999,9 @@ private fun PaymentMethodBreakdownCard(
     val cash = paymentTotals[PaymentMethod.CASH]?.amount ?: 0L
     val transfer = paymentTotals[PaymentMethod.TRANSFER]?.amount ?: 0L
     val total = (qris + cash + transfer).coerceAtLeast(1L)
-    val qrisPct = ((qris * 100L) / total).toInt()
-    val cashPct = ((cash * 100L) / total).toInt()
-    val transferPct = (100 - qrisPct - cashPct).coerceAtLeast(0)
+    val qrisPct = if (qris == 0L) 0 else kotlin.math.round((qris * 100.0) / total).toInt()
+    val cashPct = if (cash == 0L) 0 else kotlin.math.round((cash * 100.0) / total).toInt()
+    val transferPct = if (transfer == 0L) 0 else (100 - qrisPct - cashPct).coerceAtLeast(0)
 
     LuxuryCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
         Row(

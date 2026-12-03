@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -72,6 +74,8 @@ import com.daunpos.app.data.PromoBundleItem
 import com.daunpos.app.data.PromoRule
 import com.daunpos.app.data.PromoType
 import com.daunpos.app.data.formatRupiah
+import com.daunpos.app.notification.InstalledAppInfo
+import com.daunpos.app.notification.MonitoredAppRule
 import com.daunpos.app.notification.PaymentAudioNotifier
 import com.daunpos.app.notification.PaymentNotificationBridge
 import com.daunpos.app.ui.components.DaunPOSButton
@@ -728,16 +732,41 @@ fun NotifAudioSettingsScreen(
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val universalMode by vm.universalNotifMode.collectAsState()
     val audioEnabled by vm.audioNotifEnabled.collectAsState()
+    val storeProfile by vm.storeProfile.collectAsState()
+    val webhookEnabled by vm.webhookEnabled.collectAsState()
+    val savedWebhookUrl by vm.webhookUrl.collectAsState()
+    val savedWebhookKey by vm.webhookApiKey.collectAsState()
+    val webhookWhatsAppEnabled by vm.webhookWhatsAppEnabled.collectAsState()
+    val lastWebhookStatus by vm.lastWebhookStatus.collectAsState()
+    val telegramSyncToken by vm.telegramSyncToken.collectAsState()
+    val telegramChatTitle by vm.telegramChatTitle.collectAsState()
+    var tgPairingCode by remember { mutableStateOf("") }
+    var tgFeedback by remember { mutableStateOf<String?>(null) }
+    var tgPairingBusy by remember { mutableStateOf(false) }
+    var webhookUrlInput by remember(savedWebhookUrl) { mutableStateOf(savedWebhookUrl) }
+    var webhookKeyInput by remember(savedWebhookKey) { mutableStateOf(savedWebhookKey) }
+    var webhookFeedback by remember { mutableStateOf<String?>(null) }
     val recentEvents by PaymentNotificationBridge.recentNotifications.collectAsState()
     val diagnosticLogs by PaymentNotificationBridge.diagnosticLogs.collectAsState()
     val isConnected by PaymentNotificationBridge.isServiceConnected.collectAsState()
+    val lastHeartbeatAt by PaymentNotificationBridge.lastHeartbeatAt.collectAsState()
+    val totalObserved by PaymentNotificationBridge.totalObservedNotifications.collectAsState()
+    val monitoredApps by PaymentNotificationBridge.monitoredApps.collectAsState()
     var isGranted by remember { mutableStateOf(PaymentNotificationBridge.isNotificationAccessGranted(context)) }
+    var batteryIgnored by remember { mutableStateOf(PaymentNotificationBridge.isIgnoringBatteryOptimizations(context)) }
+    var showAddAppDialog by remember { mutableStateOf(false) }
+    var editingRule by remember { mutableStateOf<MonitoredAppRule?>(null) }
     val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale("id", "ID")) }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        PaymentNotificationBridge.ensureHydrated(context)
+    }
 
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 isGranted = PaymentNotificationBridge.isNotificationAccessGranted(context)
+                batteryIgnored = PaymentNotificationBridge.isIgnoringBatteryOptimizations(context)
                 if (isGranted) {
                     PaymentNotificationBridge.requestRebind(context)
                 }
@@ -831,13 +860,106 @@ fun NotifAudioSettingsScreen(
                         fontWeight = FontWeight.Bold
                     )
                 }
-                if (!isGranted) {
-                    Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = { PaymentNotificationBridge.forceRebindService(context) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Pulihkan Sekarang", fontSize = 12.sp, color = GreenDeep, fontWeight = FontWeight.Bold)
+                    }
                     TextButton(
                         onClick = { PaymentNotificationBridge.openAppDetailsSettings(context) },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Text("Buka Info Aplikasi (Pengaturan Terbatas & Baterai)", fontSize = 12.sp, color = GreenDeep, fontWeight = FontWeight.SemiBold)
+                        Text("Info Aplikasi", fontSize = 12.sp, color = GreenDeep, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            // Kartu Status Optimasi Baterai (Penting di Xiaomi/MIUI/HyperOS/ColorOS agar listener tidak mati)
+            LuxuryCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { PaymentNotificationBridge.openBatteryOptimizationSettings(context) },
+                containerColor = if (batteryIgnored) Color.White else AmberSoft,
+                borderColor = if (batteryIgnored) Line else Color(0xFFF7DFB3),
+                contentPadding = PaddingValues(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(
+                        imageVector = if (batteryIgnored) Icons.Filled.CheckCircle else Icons.Filled.NotificationsActive,
+                        contentDescription = null,
+                        tint = if (batteryIgnored) GreenDeep else Amber
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text("Optimasi Baterai", style = MaterialTheme.typography.titleSmall, color = Ink, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (batteryIgnored) "Optimasi baterai dilewati · layanan stabil di latar belakang."
+                            else "Ketuk untuk menonaktifkan pembatasan baterai agar notifikasi tidak berhenti.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InkSoft
+                        )
+                    }
+                    SoftPillBadge(
+                        text = if (batteryIgnored) "Siap" else "Atur",
+                        backgroundColor = if (batteryIgnored) GreenSoft else Color.White,
+                        contentColor = if (batteryIgnored) GreenDeep else Amber
+                    )
+                }
+            }
+
+            // Daftar Sumber Notifikasi / Aplikasi Dipantau (App Picker + Paket Manual + Keyword per App)
+            LuxuryCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        val activeCount = monitoredApps.count { it.enabled }
+                        Text("APLIKASI DIPANTAU ($activeCount aktif)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                        Text("Ketuk nama aplikasi untuk atur kata kunci & pengecualian.", fontSize = 10.5.sp, color = InkSoft)
+                    }
+                    SoftPillBadge(
+                        text = "+ Tambah",
+                        backgroundColor = GreenSoft,
+                        contentColor = GreenDeep,
+                        modifier = Modifier.clickable { showAddAppDialog = true }
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                monitoredApps.forEach { rule ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { editingRule = rule }
+                            .padding(vertical = 7.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(rule.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Ink)
+                            Text(rule.packageName, fontSize = 11.sp, color = InkSoft)
+                            if (rule.customKeywords.isNotBlank() || rule.excludeKeywords.isNotBlank()) {
+                                Text(
+                                    buildString {
+                                        if (rule.customKeywords.isNotBlank()) append("Kata kunci: ${rule.customKeywords}")
+                                        if (rule.customKeywords.isNotBlank() && rule.excludeKeywords.isNotBlank()) append(" · ")
+                                        if (rule.excludeKeywords.isNotBlank()) append("Kecuali: ${rule.excludeKeywords}")
+                                    },
+                                    fontSize = 10.sp,
+                                    color = GreenDeep
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = rule.enabled,
+                            onCheckedChange = { checked ->
+                                PaymentNotificationBridge.toggleMonitoredApp(context, rule.packageName, checked)
+                            },
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Green)
+                        )
                     }
                 }
             }
@@ -888,83 +1010,460 @@ fun NotifAudioSettingsScreen(
                 }
             }
 
+            // Kartu Pantau Owner 2-Arah via Telegram (@daunpos_bot)
             LuxuryCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
-                Text("LOG DETEKSI TERAKHIR (PEMBAYARAN COCOK)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkSoft)
-                Spacer(Modifier.height(8.dp))
-                if (recentEvents.isEmpty()) {
-                    Text(
-                        "Belum ada notifikasi pembayaran yang terdeteksi sejak aplikasi dibuka. Lakukan transaksi QRIS/transfer uji coba untuk melihat log di sini.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkSoft
-                    )
-                } else {
-                    recentEvents.take(5).forEach { ev ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Bg)
-                                .padding(10.dp)
-                        ) {
-                            Text("${ev.bankName} · ${timeFormat.format(Date(ev.timestamp))}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = GreenDeep)
-                            Text("Terdeteksi ${formatRupiah(ev.amount)} (${ev.sourcePackage})", fontSize = 11.sp, color = Ink)
-                        }
+                val tgConnected = telegramSyncToken.isNotBlank()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconSquircle(icon = Icons.Filled.NotificationsActive, size = 36.dp, iconSize = 18.dp, cornerRadius = 10.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Pantau Owner via Telegram (@daunpos_bot)", style = MaterialTheme.typography.titleSmall, color = Ink, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (tgConnected) "Terhubung ke \"$telegramChatTitle\" untuk workspace \"${storeProfile.storeName.ifBlank { "Bisnis Aktif" }}\" · Ketik /hari_ini atau /export di Telegram."
+                            else "Buka @daunpos_bot di Telegram → ketik /kode → masukkan kode 6 digit di bawah untuk pantau omzet & anti-fraud 2 arah.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InkSoft
+                        )
                     }
+                    SoftPillBadge(
+                        text = if (tgConnected) "Aktif" else "Offline",
+                        backgroundColor = if (tgConnected) GreenSoft else Bg,
+                        contentColor = if (tgConnected) GreenDeep else InkSoft
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                if (!tgConnected) {
+                    OutlinedTextField(
+                        value = tgPairingCode,
+                        onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) tgPairingCode = it },
+                        label = { Text("Kode Pairing 6 Digit dari @daunpos_bot") },
+                        placeholder = { Text("Contoh: 482910") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    DaunPOSButton(
+                        onClick = {
+                            tgPairingBusy = true
+                            tgFeedback = "Menghubungkan ke @daunpos_bot..."
+                            vm.pairTelegramMonitor(tgPairingCode) { res ->
+                                tgPairingBusy = false
+                                tgFeedback = res.message
+                                if (res.ok) tgPairingCode = ""
+                            }
+                        },
+                        enabled = tgPairingCode.length == 6 && !tgPairingBusy,
+                        modifier = Modifier.fillMaxWidth().height(42.dp)
+                    ) {
+                        Text(if (tgPairingBusy) "Menghubungkan..." else "Hubungkan ke Telegram Owner", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                } else {
+                    TextButton(
+                        onClick = {
+                            vm.disconnectTelegramMonitor()
+                            tgFeedback = "Koneksi Telegram untuk bisnis ini diputus."
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFFFEE2E2))
+                    ) {
+                        Text("Putuskan Koneksi Telegram", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = Danger)
+                    }
+                }
+                tgFeedback?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, fontSize = 11.sp, color = GreenDeep, fontWeight = FontWeight.Medium)
                 }
             }
 
+            // Kartu Integrasi BYOK Webhook Auto-Delivery (Cloudflare Worker / VPS / n8n)
             LuxuryCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconSquircle(icon = Icons.Filled.Language, size = 36.dp, iconSize = 18.dp, cornerRadius = 10.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Auto-Kirim Produk Digital (BYOK)", style = MaterialTheme.typography.titleSmall, color = Ink, fontWeight = FontWeight.Bold)
+                        Text("Khusus workspace \"${storeProfile.storeName.ifBlank { "Bisnis Aktif" }}\" · Kirim webhook ke Cloudflare Worker / VPS / n8n saat transaksi lunas.", style = MaterialTheme.typography.labelSmall, color = InkSoft)
+                    }
+                    Switch(
+                        checked = webhookEnabled,
+                        onCheckedChange = { enabled ->
+                            vm.saveWebhookConfig(enabled, webhookUrlInput, webhookKeyInput)
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Green)
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = webhookUrlInput,
+                    onValueChange = { webhookUrlInput = it },
+                    label = { Text("Webhook URL (POST)") },
+                    placeholder = { Text("https://dl.asridigital.com/api/fulfill") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = webhookKeyInput,
+                    onValueChange = { webhookKeyInput = it },
+                    label = { Text("API Key / Secret (Header X-API-Key)") },
+                    placeholder = { Text("Masukkan API Key server Anda") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Kirim juga via WhatsApp (API Resmi Meta)", style = MaterialTheme.typography.bodyMedium, color = Ink, fontWeight = FontWeight.SemiBold)
+                        Text("File dikirim ke No. WA pelanggan yang diisi saat pembayaran. Token Meta disimpan di server, bukan di HP.", style = MaterialTheme.typography.labelSmall, color = InkSoft)
+                    }
+                    Switch(
+                        checked = webhookWhatsAppEnabled,
+                        onCheckedChange = { vm.setWebhookWhatsAppEnabled(it) },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Green)
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DaunPOSButton(
+                        onClick = {
+                            vm.saveWebhookConfig(webhookEnabled, webhookUrlInput, webhookKeyInput)
+                            webhookFeedback = "Konfigurasi webhook disimpan."
+                        },
+                        modifier = Modifier.weight(1f).height(42.dp)
+                    ) {
+                        Text("Simpan", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                    TextButton(
+                        onClick = {
+                            webhookFeedback = "Menguji koneksi..."
+                            vm.saveWebhookConfig(webhookEnabled, webhookUrlInput, webhookKeyInput)
+                            vm.testWebhookConnection(webhookUrlInput, webhookKeyInput) { res ->
+                                webhookFeedback = res.message
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(GreenSoft)
+                    ) {
+                        Text("Tes Koneksi", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = GreenDeep)
+                    }
+                }
+                val statusToShow = webhookFeedback ?: lastWebhookStatus
+                if (!statusToShow.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(statusToShow, fontSize = 11.sp, color = GreenDeep, fontWeight = FontWeight.Medium)
+                }
+            }
+
+            // Collapsible Log & Diagnostik Notifikasi (ringkas, tidak meluber)
+            var showListenerLogs by remember { mutableStateOf(false) }
+            LuxuryCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showListenerLogs = !showListenerLogs },
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("DIAGNOSTIK NOTIFIKASI MASUK", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkSoft)
-                    if (diagnosticLogs.isNotEmpty()) {
+                    Column(Modifier.weight(1f)) {
+                        Text("LOG & DIAGNOSTIK NOTIFIKASI", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                        Spacer(Modifier.height(2.dp))
                         Text(
-                            "Bersihkan",
+                            text = if (lastHeartbeatAt != null) {
+                                "${recentEvents.size} cocok · ${diagnosticLogs.size} log · OS: $totalObserved notif (${timeFormat.format(Date(lastHeartbeatAt!!))})"
+                            } else {
+                                "${recentEvents.size} cocok · ${diagnosticLogs.size} log · Belum ada aktivitas OS"
+                            },
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = GreenDeep,
-                            modifier = Modifier.clickable { PaymentNotificationBridge.clearDiagnosticLogs() }
+                            fontWeight = FontWeight.Medium,
+                            color = if (lastHeartbeatAt != null) GreenDeep else InkSoft,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (showListenerLogs) Color(0xFFF1F4F1) else GreenSoft)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = if (showListenerLogs) "Tutup" else "Lihat Log",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (showListenerLogs) InkSoft else GreenDeep
                         )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                if (diagnosticLogs.isEmpty()) {
-                    Text(
-                        "Belum ada notifikasi finansial yang diterima service. Jika notifikasi bank sudah muncul di status bar tetapi log ini tetap kosong, ketuk 'Hubungkan Ulang Layanan' di atas.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkSoft
-                    )
-                } else {
-                    diagnosticLogs.take(8).forEach { log ->
-                        val isMatch = log.status == "MATCHED"
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 3.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (isMatch) GreenSoft else Bg)
-                                .padding(10.dp)
+
+                androidx.compose.animation.AnimatedVisibility(visible = showListenerLogs) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                "${log.status} · ${timeFormat.format(Date(log.timestamp))} · ${log.packageName}",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isMatch) GreenDeep else Amber
-                            )
-                            if (log.title.isNotBlank()) {
-                                Text(log.title, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1)
+                            Text("Pembayaran Cocok (${recentEvents.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GreenDeep)
+                            if (diagnosticLogs.isNotEmpty()) {
+                                Text(
+                                    "Bersihkan Log",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Danger,
+                                    modifier = Modifier.clickable { PaymentNotificationBridge.clearDiagnosticLogs() }
+                                )
                             }
-                            if (log.text.isNotBlank()) {
-                                Text(log.text, fontSize = 10.sp, color = InkSoft, maxLines = 2)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        if (recentEvents.isEmpty()) {
+                            Text(
+                                "Belum ada notifikasi pembayaran cocok sejak aplikasi dibuka.",
+                                fontSize = 11.sp,
+                                color = InkSoft
+                            )
+                        } else {
+                            recentEvents.take(5).forEach { ev ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 2.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(GreenSoft)
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("${ev.bankName} · ${timeFormat.format(Date(ev.timestamp))}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GreenDeep, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(ev.sourcePackage, fontSize = 10.sp, color = InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Text(formatRupiah(ev.amount), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = GreenDeep)
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+                        Text("Diagnostik Masuk (${diagnosticLogs.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                        Spacer(Modifier.height(4.dp))
+                        if (diagnosticLogs.isEmpty()) {
+                            Text(
+                                "Belum ada notifikasi finansial yang diterima service.",
+                                fontSize = 11.sp,
+                                color = InkSoft
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 220.dp)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                diagnosticLogs.take(10).forEach { log ->
+                                    val isMatch = log.status == "MATCHED"
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (isMatch) GreenSoft else Bg)
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            "${log.status} · ${timeFormat.format(Date(log.timestamp))} · ${log.packageName}",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isMatch) GreenDeep else Amber,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (log.title.isNotBlank() || log.text.isNotBlank()) {
+                                            Text(
+                                                listOf(log.title, log.text).filter { it.isNotBlank() }.joinToString(" — "),
+                                                fontSize = 10.sp,
+                                                color = InkSoft,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showAddAppDialog) {
+        val installedApps = remember { PaymentNotificationBridge.listInstalledLauncherApps(context) }
+        var searchQuery by remember { mutableStateOf("") }
+        var manualPkg by remember { mutableStateOf("") }
+        var manualLabel by remember { mutableStateOf("") }
+        val filtered = remember(searchQuery, installedApps) {
+            val q = searchQuery.trim().lowercase()
+            if (q.isBlank()) installedApps.take(15)
+            else installedApps.filter {
+                it.appName.lowercase().contains(q) || it.packageName.lowercase().contains(q)
+            }.take(20)
+        }
+        AlertDialog(
+            onDismissRequest = { showAddAppDialog = false },
+            title = { Text("Tambah Aplikasi Dipantau", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Pilih aplikasi terpasang atau masukkan nama paket.", fontSize = 12.sp, color = InkSoft)
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = { Text("Cari aplikasi terpasang (mis. BYOND, Jago)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (filtered.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            filtered.forEach { app ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Bg)
+                                        .clickable {
+                                            PaymentNotificationBridge.addOrUpdateMonitoredApp(
+                                                context,
+                                                MonitoredAppRule(
+                                                    packageName = app.packageName,
+                                                    displayName = app.appName,
+                                                    enabled = true,
+                                                    isCustom = true
+                                                )
+                                            )
+                                            showAddAppDialog = false
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(app.appName, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Ink)
+                                        Text(app.packageName, fontSize = 10.5.sp, color = InkSoft)
+                                    }
+                                    Icon(Icons.Filled.Add, contentDescription = "Tambah", tint = GreenDeep)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text("PAKET MANUAL", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkSoft)
+                    OutlinedTextField(
+                        value = manualPkg,
+                        onValueChange = { manualPkg = it },
+                        label = { Text("Nama paket (mis. id.co.bankbsi.byondmerchant)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = manualLabel,
+                        onValueChange = { manualLabel = it },
+                        label = { Text("Nama tampilan (mis. BYOND Merchant)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (manualPkg.isNotBlank()) {
+                            PaymentNotificationBridge.addOrUpdateMonitoredApp(
+                                context,
+                                MonitoredAppRule(
+                                    packageName = manualPkg.trim(),
+                                    displayName = manualLabel.trim().ifBlank { manualPkg.trim() },
+                                    enabled = true,
+                                    isCustom = true
+                                )
+                            )
+                            showAddAppDialog = false
+                        }
+                    },
+                    enabled = manualPkg.isNotBlank()
+                ) {
+                    Text("+ Tambahkan", fontWeight = FontWeight.Bold, color = GreenDeep)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddAppDialog = false }) {
+                    Text("Tutup")
+                }
+            }
+        )
+    }
+
+    editingRule?.let { currentRule ->
+        var customKw by remember(currentRule.packageName) { mutableStateOf(currentRule.customKeywords) }
+        var excludeKw by remember(currentRule.packageName) { mutableStateOf(currentRule.excludeKeywords) }
+        AlertDialog(
+            onDismissRequest = { editingRule = null },
+            title = { Text(currentRule.displayName, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(currentRule.packageName, fontSize = 11.sp, color = InkSoft)
+                    OutlinedTextField(
+                        value = customKw,
+                        onValueChange = { customKw = it },
+                        label = { Text("Kata kunci tambahan (pisahkan koma)") },
+                        placeholder = { Text("mis. diterima bsi, alhamdulillah") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = excludeKw,
+                        onValueChange = { excludeKw = it },
+                        label = { Text("Kata pengecualian (pisahkan koma)") },
+                        placeholder = { Text("mis. promo, cashback, otp") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    PaymentNotificationBridge.addOrUpdateMonitoredApp(
+                        context,
+                        currentRule.copy(
+                            customKeywords = customKw.trim(),
+                            excludeKeywords = excludeKw.trim()
+                        )
+                    )
+                    editingRule = null
+                }) {
+                    Text("Simpan", fontWeight = FontWeight.Bold, color = GreenDeep)
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (currentRule.isCustom) {
+                        TextButton(onClick = {
+                            PaymentNotificationBridge.removeMonitoredApp(context, currentRule.packageName)
+                            editingRule = null
+                        }) {
+                            Text("Hapus", color = Danger)
+                        }
+                    }
+                    TextButton(onClick = { editingRule = null }) {
+                        Text("Batal")
+                    }
+                }
+            }
+        )
     }
 }
