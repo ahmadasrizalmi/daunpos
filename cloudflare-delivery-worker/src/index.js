@@ -12,7 +12,9 @@ const DEFAULT_PRODUCTS = [
     downloadUrl: "https://drive.google.com/drive/u/0/folders/1l_ARepLuif14B40j8WoLBpL19amUG8uV",
     instructions: "1. Download file APK dari tombol di atas.<br>2. Buka file .apk di HP Android Anda dan izinkan <b>Install dari Sumber Tidak Dikenal</b>.<br>3. Buka DaunPOS dan mulai kelola usaha Anda!",
     protectLink: true,
-    isDefault: true
+    isDefault: true,
+    licensePlan: "LIFETIME",
+    licenseMaxDevices: 1
   },
   {
     id: "assalam-tv",
@@ -164,7 +166,7 @@ async function appendLog(env, entry) {
   await env.DELIVERY_KV.put("logs_v1", JSON.stringify(logs.slice(0, 50)));
 }
 
-function matchProductsForOrder(products, items) {
+function matchProductsForOrder(products, items, { fallback = true } = {}) {
   const matched = [];
   const seen = new Set();
   const safeItems = Array.isArray(items) ? items : [];
@@ -188,7 +190,7 @@ function matchProductsForOrder(products, items) {
     }
   }
 
-  if (matched.length === 0) {
+  if (matched.length === 0 && fallback) {
     const def = products.find((p) => p.isDefault) || products[0];
     if (def) matched.push(def);
   }
@@ -275,6 +277,7 @@ function buildEmailHtml({ customerName, orderId, amount, deliveredItems }) {
       (item) => `
       <div style="background:${BRAND.bg};border:1px dashed #cbd5e1;border-radius:16px;padding:24px;margin:24px 0;text-align:center;box-shadow:${BRAND.cardShadow};">
         <h3 style="color:${BRAND.primary};margin:0 0 8px;font-size:18px;font-weight:700;">${item.name}</h3>
+        ${(item.licenseCodes || []).length ? `<p style="color:${BRAND.textMuted};margin:12px 0 4px;font-size:13px;">Kode lisensi Anda (masukkan saat aplikasi pertama dibuka):</p>${item.licenseCodes.map((c) => `<p style="font-family:monospace;font-size:22px;font-weight:800;letter-spacing:0.06em;color:${BRAND.dark};margin:4px 0;">${escapeHtml(c)}</p>`).join("")}<p style="color:${BRAND.textLight};margin:4px 0 0;font-size:12px;">Satu kode berlaku untuk satu HP.</p>` : ""}
         ${item.instructions ? `<p style="color:${BRAND.text};margin:10px 0 0;font-size:13.5px;line-height:1.6;text-align:left;">${item.instructions}</p>` : ""}
         ${emailButton("Download Sekarang", item.link)}
         <p style="color:${BRAND.textLight};margin:0;font-size:12px;">Link berlaku selama 48 jam. Mohon tidak membagikan link ini kepada pihak lain.</p>
@@ -453,6 +456,7 @@ function waConfig(env) {
     template: env.WA_TEMPLATE_NAME || "kirim_file_pesanan",
     templateImage: env.WA_TEMPLATE_IMAGE || "kirim_gambar_pesanan",
     templateService: env.WA_TEMPLATE_SERVICE || "hasil_jasa_link",
+    templateLicense: env.WA_TEMPLATE_LICENSE || "kirim_lisensi_aplikasi",
     lang: env.WA_TEMPLATE_LANG || "id",
     version: env.WA_GRAPH_VERSION || "v25.0"
   };
@@ -568,6 +572,21 @@ async function sendDigitalItemsViaWhatsApp(env, origin, { to, customerName, stor
   // Batasi 3 file per transaksi agar tidak dianggap spam dan menjaga biaya per pesan.
   for (const item of items.slice(0, 3)) {
     try {
+      // Aplikasi berlisensi (APK tidak bisa dikirim sebagai dokumen WA): kirim kode + link unduh.
+      if ((item.licenseCodes || []).length) {
+        const messageId = await waSendTextTemplate(cfg, {
+          to,
+          template: cfg.templateLicense,
+          bodyTexts: [
+            waParam(customerName, "Pelanggan"),
+            waParam(item.name, "Aplikasi"),
+            waParam(item.licenseCodes.join(", "), "-"),
+            waParam(item.link, item.link, 600)
+          ]
+        });
+        sent.push({ name: item.name, messageId, license: true });
+        continue;
+      }
       const messageId = await waSendFile(env, origin, cfg, {
         to,
         fileUrl: item.downloadUrl,
@@ -760,6 +779,64 @@ async function saveLicense(env, lic) {
   await env.DELIVERY_KV.put(`lic_${lic.code}`, JSON.stringify(lic));
 }
 
+async function createLicense(env, { name, phone, email, note, plan, maxDevices, orderId }) {
+  let code = generateLicenseCode();
+  while (await env.DELIVERY_KV.get(`lic_${code}`)) code = generateLicenseCode();
+  const lic = {
+    code,
+    name: String(name || "").trim().slice(0, 80) || "Pembeli DaunPOS",
+    phone: String(phone || "").trim().slice(0, 30),
+    email: String(email || "").trim().slice(0, 120),
+    note: String(note || "").trim().slice(0, 200),
+    plan: LICENSE_PLANS.has(String(plan || "").toUpperCase()) ? String(plan).toUpperCase() : "LIFETIME",
+    maxDevices: Math.min(Math.max(parseInt(maxDevices, 10) || 1, 1), 5),
+    orderId: String(orderId || ""),
+    devices: [],
+    revoked: false,
+    createdAt: Date.now()
+  };
+  await saveLicense(env, lic);
+  return lic;
+}
+
+/**
+ * Buat kode lisensi otomatis untuk produk admin yang punya licensePlan dan cocok EKSPLISIT
+ * dengan item pesanan (bukan produk default/fallback). Idempoten per order_id + produk,
+ * jadi webhook yang terkirim ulang tidak membuat kode ganda.
+ */
+async function issueLicensesForOrder(env, products, body) {
+  const items = Array.isArray(body.items) ? body.items : [];
+  const licensed = products.filter((p) => p.licensePlan);
+  const issued = [];
+  for (const prod of licensed) {
+    const hits = items.filter((item) => matchProductsForOrder([prod], [item], { fallback: false }).length > 0);
+    if (!hits.length) continue;
+    const qty = Math.min(hits.reduce((n, i) => n + Math.max(parseInt(i.qty, 10) || 1, 1), 0), 10);
+    const orderKey = `lic_order_${String(body.order_id || "").slice(0, 60)}_${prod.id}`;
+    let codes = [];
+    const existing = body.order_id ? await env.DELIVERY_KV.get(orderKey) : null;
+    if (existing) {
+      codes = JSON.parse(existing);
+    } else {
+      for (let i = 0; i < qty; i++) {
+        const lic = await createLicense(env, {
+          name: body.customer_name,
+          phone: body.customer_phone,
+          email: body.customer_email,
+          note: `Otomatis dari pesanan ${body.order_id || "-"}`,
+          plan: prod.licensePlan,
+          maxDevices: prod.licenseMaxDevices || 1,
+          orderId: body.order_id
+        });
+        codes.push(lic.code);
+      }
+      if (body.order_id) await env.DELIVERY_KV.put(orderKey, JSON.stringify(codes));
+    }
+    issued.push({ productId: prod.id, codes });
+  }
+  return issued;
+}
+
 async function handleLicenseActivate(request, env) {
   let body;
   try {
@@ -824,19 +901,13 @@ async function handleAdminLicenses(request, env, path) {
     return jsonResponse({ error: "Body JSON tidak valid" }, 400);
   }
   if (path === "/api/admin/licenses" && request.method === "POST") {
-    const plan = LICENSE_PLANS.has(String(body.plan || "").toUpperCase()) ? String(body.plan).toUpperCase() : "LIFETIME";
-    const lic = {
-      code: generateLicenseCode(),
-      name: String(body.name || "").trim().slice(0, 80) || "Pembeli DaunPOS",
-      phone: String(body.phone || "").trim().slice(0, 30),
-      note: String(body.note || "").trim().slice(0, 200),
-      plan,
-      maxDevices: Math.min(Math.max(parseInt(body.max_devices, 10) || 1, 1), 5),
-      devices: [],
-      revoked: false,
-      createdAt: Date.now()
-    };
-    await saveLicense(env, lic);
+    const lic = await createLicense(env, {
+      name: body.name,
+      phone: body.phone,
+      note: body.note,
+      plan: body.plan,
+      maxDevices: body.max_devices
+    });
     return jsonResponse({ ok: true, license: lic });
   }
   const code = normalizeLicenseCode(body.code);
@@ -1176,6 +1247,12 @@ function renderAdminHtml() {
         <label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="pProtect" checked style="width:auto" /> Bungkus dengan Signed Link (expired 48 jam)</label>
         <label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="pDefault" style="width:auto" /> Jadikan Produk Default (fallback)</label>
       </div>
+      <label>Kode Lisensi Otomatis (untuk aplikasi DaunPOS: kode dibuat & dikirim ke pembeli via email/WhatsApp)</label>
+      <div class="row">
+        <select id="pLicense" style="padding:9px;border-radius:8px;border:1px solid #cbd5e1"><option value="">Tidak ada</option><option>LIFETIME</option><option>PRO</option><option>PLUS</option></select>
+        <input id="pLicenseMax" type="number" min="1" max="5" value="1" title="Maks. HP per kode" style="width:80px" />
+        <span class="muted">maks. HP per kode</span>
+      </div>
       <div class="row" style="margin-top:14px">
         <button onclick="saveProduct()">Simpan Produk</button>
         <button class="sec" onclick="resetForm()">Reset Form</button>
@@ -1308,12 +1385,16 @@ function editProduct(i) {
   document.getElementById('pInst').value = p.instructions || '';
   document.getElementById('pProtect').checked = p.protectLink !== false;
   document.getElementById('pDefault').checked = Boolean(p.isDefault);
+  document.getElementById('pLicense').value = p.licensePlan || '';
+  document.getElementById('pLicenseMax').value = p.licenseMaxDevices || 1;
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function resetForm() {
   ['pId','pSku','pName','pKeywords','pUrl','pInst'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('pProtect').checked = true;
   document.getElementById('pDefault').checked = false;
+  document.getElementById('pLicense').value = '';
+  document.getElementById('pLicenseMax').value = 1;
 }
 async function saveProduct() {
   const sku = document.getElementById('pSku').value.trim();
@@ -1325,7 +1406,9 @@ async function saveProduct() {
     downloadUrl: document.getElementById('pUrl').value.trim(),
     instructions: document.getElementById('pInst').value.trim(),
     protectLink: document.getElementById('pProtect').checked,
-    isDefault: document.getElementById('pDefault').checked
+    isDefault: document.getElementById('pDefault').checked,
+    licensePlan: document.getElementById('pLicense').value,
+    licenseMaxDevices: parseInt(document.getElementById('pLicenseMax').value, 10) || 1
   };
   if (!item.name || !item.downloadUrl) { showMsg('Nama produk dan Link Download wajib diisi.', false); return; }
   if (item.isDefault) products.forEach(p => p.isDefault = false);
@@ -1623,7 +1706,16 @@ export default {
           instructions: "",
           protectLink: true
         }));
-      const matched = appDigitalItems.length ? appDigitalItems : matchProductsForOrder(await loadProducts(env), body.items || []);
+      const kvProducts = await loadProducts(env);
+      const matched = appDigitalItems.length ? appDigitalItems : matchProductsForOrder(kvProducts, body.items || []);
+      // Kode lisensi otomatis hanya untuk produk ber-licensePlan yang cocok eksplisit dengan item pesanan.
+      const licenseGrants = await issueLicensesForOrder(env, kvProducts, body);
+      for (const grant of licenseGrants) {
+        if (!matched.some((m) => m.id === grant.productId)) {
+          const prod = kvProducts.find((p) => p.id === grant.productId);
+          if (prod) matched.push(prod);
+        }
+      }
       if (matched.length === 0) {
         return jsonResponse({ error: "Belum ada produk digital terdaftar di admin" }, 404);
       }
@@ -1642,7 +1734,8 @@ export default {
           link: finalLink,
           downloadUrl: prod.downloadUrl,
           fileName: prod.fileName || "",
-          instructions: prod.instructions || ""
+          instructions: prod.instructions || "",
+          licenseCodes: licenseGrants.find((g) => g.productId === prod.id)?.codes || []
         });
       }
 
@@ -1680,7 +1773,7 @@ export default {
       await appendLog(env, {
         orderId: body.order_id || "",
         recipient: [wantEmail ? recipient : null, wantWa ? `wa:${waTo}` : null].filter(Boolean).join(", "),
-        products: deliveredItems.map((d) => d.name),
+        products: deliveredItems.map((d) => d.licenseCodes?.length ? `${d.name} [${d.licenseCodes.join(", ")}]` : d.name),
         ok: anyOk,
         status: anyOk ? 200 : 502,
         error: Object.entries(channels)
