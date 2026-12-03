@@ -79,7 +79,9 @@ fun ServiceOrderWithPayments.toDomain(): ServiceInvoice {
         scheduledAt = order.scheduledAt,
         labelColorHex = order.labelColorHex,
         labelName = order.labelName,
-        locationMapUrl = order.locationMapUrl
+        locationMapUrl = order.locationMapUrl,
+        resultUrl = order.resultUrl,
+        resultSentAt = order.resultSentAt
     )
 }
 
@@ -99,7 +101,9 @@ fun ServiceInvoice.toEntity(): ServiceOrderEntity = ServiceOrderEntity(
     scheduledAt = scheduledAt,
     labelColorHex = labelColorHex,
     labelName = labelName,
-    locationMapUrl = locationMapUrl
+    locationMapUrl = locationMapUrl,
+    resultUrl = resultUrl,
+    resultSentAt = resultSentAt
 )
 
 fun ServicePayment.toEntity(): ServicePaymentEntity = ServicePaymentEntity(

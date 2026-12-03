@@ -583,6 +583,19 @@ class DaunPOSRepository(
         }
     }
 
+    /** Catat link hasil pekerjaan yang terkirim; order "Dikerjakan" otomatis menjadi "Selesai". */
+    suspend fun markServiceResultSent(invoiceId: String, resultUrl: String, sentAt: Long) {
+        val db = activeDatabase()
+        db.withTransaction {
+            val order = db.serviceOrderDao().getById(invoiceId)
+                ?: error("Invoice tidak ditemukan pada bisnis aktif.")
+            db.serviceOrderDao().updateResult(invoiceId, resultUrl, sentAt)
+            if (order.workStatus == ServiceWorkStatus.IN_PROGRESS.name) {
+                db.serviceOrderDao().updateWorkStatus(invoiceId, ServiceWorkStatus.COMPLETED.name)
+            }
+        }
+    }
+
     suspend fun cancelTransaction(id: String, restoreStock: Boolean = true) {
         val db = activeDatabase()
         db.withTransaction {

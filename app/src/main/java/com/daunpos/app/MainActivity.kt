@@ -5,12 +5,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.fragment.app.FragmentActivity
+import com.daunpos.app.data.license.LicenseManager
 import com.daunpos.app.notification.PaymentNotificationBridge
+import com.daunpos.app.ui.screens.LicenseGate
 import com.daunpos.app.ui.theme.DaunPOSTheme
 
 class MainActivity : FragmentActivity() {
 
     private val viewModel: DaunPOSViewModel by viewModels()
+    private val licenseManager by lazy { LicenseManager(this, BuildConfig.LICENSE_SERVER_URL) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -18,7 +21,11 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         setContent {
             DaunPOSTheme {
-                DaunPOSApp(viewModel)
+                if (BuildConfig.LICENSE_REQUIRED) {
+                    LicenseGate(licenseManager) { DaunPOSApp(viewModel) }
+                } else {
+                    DaunPOSApp(viewModel)
+                }
             }
         }
     }

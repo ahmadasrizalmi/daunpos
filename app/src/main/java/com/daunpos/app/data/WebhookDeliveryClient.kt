@@ -228,6 +228,81 @@ object WebhookDeliveryClient {
         }
     }
 
+    /**
+     * Kirim link hasil pekerjaan jasa (mis. folder Google Drive) ke WhatsApp dan/atau email pelanggan
+     * lewat endpoint server `/api/service-result`.
+     */
+    suspend fun sendServiceResult(
+        webhookUrl: String,
+        apiKey: String,
+        orderId: String,
+        customerName: String,
+        customerPhone: String,
+        customerEmail: String,
+        sendWhatsApp: Boolean,
+        sendEmail: Boolean,
+        storeName: String,
+        serviceName: String,
+        resultUrl: String,
+        note: String,
+        balance: Int
+    ): WebhookDeliveryResult = withContext(Dispatchers.IO) {
+        val base = serverBaseUrl(webhookUrl)
+        if (!base.startsWith("https://") && !base.startsWith("http://")) {
+            return@withContext WebhookDeliveryResult(false, 0, "Isi URL server di Pengaturan > Auto-Kirim Produk Digital dulu.")
+        }
+        val cleanLink = resultUrl.trim()
+        if (!cleanLink.startsWith("https://")) {
+            return@withContext WebhookDeliveryResult(false, 0, "Link hasil harus diawali https:// (mis. link folder Google Drive).")
+        }
+        val waNumber = if (sendWhatsApp) normalizeWhatsAppNumber(customerPhone) else ""
+        val email = if (sendEmail) customerEmail.trim().takeIf { it.contains("@") }.orEmpty() else ""
+        if (waNumber.isBlank() && email.isBlank()) {
+            return@withContext WebhookDeliveryResult(false, 0, "No. WhatsApp / email pelanggan di invoice belum diisi atau tidak valid.")
+        }
+        runCatching {
+            val payload = JSONObject().apply {
+                put("order_id", orderId)
+                put("customer_name", customerName.ifBlank { "Pelanggan" })
+                put("customer_phone", waNumber)
+                put("customer_email", email)
+                put("channels", JSONArray().apply {
+                    if (waNumber.isNotBlank()) put("whatsapp")
+                    if (email.isNotBlank()) put("email")
+                })
+                put("store_name", storeName)
+                put("service_name", serviceName)
+                put("gallery_url", cleanLink)
+                put("note", note.trim())
+                put("balance", balance)
+            }
+            val conn = (URL("$base/api/service-result").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 12_000
+                readTimeout = 30_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("X-API-Key", apiKey.trim())
+            }
+            conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val body = runCatching {
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            }.getOrDefault("")
+            conn.disconnect()
+            val json = runCatching { JSONObject(body) }.getOrNull()
+            val summary = json?.optJSONObject("channels")?.let { describeChannels(it) }.orEmpty()
+            WebhookDeliveryResult(
+                code in 200..299,
+                code,
+                summary.ifBlank { json?.optString("error").orEmpty().ifBlank { "Server merespons HTTP $code" } }
+            )
+        }.getOrElse { err ->
+            WebhookDeliveryResult(false, -1, "Gagal menghubungi server: ${err.message ?: "periksa internet"}")
+        }
+    }
+
     suspend fun testConnection(webhookUrl: String, apiKey: String): WebhookDeliveryResult = withContext(Dispatchers.IO) {
         val cleanUrl = webhookUrl.trim()
         if (cleanUrl.isBlank() || (!cleanUrl.startsWith("https://") && !cleanUrl.startsWith("http://"))) {

@@ -39,6 +39,9 @@ interface ServiceOrderDao {
 
     @Query("UPDATE service_orders SET workStatus = :status WHERE id = :id")
     suspend fun updateWorkStatus(id: String, status: String): Int
+
+    @Query("UPDATE service_orders SET resultUrl = :url, resultSentAt = :sentAt WHERE id = :id")
+    suspend fun updateResult(id: String, url: String, sentAt: Long): Int
 }
 
 @Dao

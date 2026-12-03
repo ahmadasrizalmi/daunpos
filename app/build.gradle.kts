@@ -13,8 +13,14 @@ android {
         applicationId = "com.daunpos.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 26
-        versionName = "2.12.2"
+        versionCode = 27
+        versionName = "2.13.0"
+
+        // Distribusi APK langsung (sebelum Play Store) wajib aktivasi kode lisensi.
+        // Build untuk Play Store: ./gradlew assembleRelease -PdaunposPlayBuild=true
+        val playBuild = (project.findProperty("daunposPlayBuild") as String?)?.toBoolean() == true
+        buildConfigField("boolean", "LICENSE_REQUIRED", (!playBuild).toString())
+        buildConfigField("String", "LICENSE_SERVER_URL", "\"https://dl.asridigital.com\"")
     }
 
     signingConfigs {

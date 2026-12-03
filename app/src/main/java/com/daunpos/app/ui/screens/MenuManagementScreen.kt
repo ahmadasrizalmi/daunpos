@@ -563,6 +563,9 @@ private fun ProductDialog(
                     if (size > com.daunpos.app.data.WebhookDeliveryClient.MAX_UPLOAD_BYTES) {
                         error("File terlalu besar (maks. 20 MB). Tempel link Google Drive saja.")
                     }
+                    if (mime.startsWith("image/") && size > 5L * 1024 * 1024) {
+                        error("Gambar lebih dari 5 MB (batas WhatsApp). Kecilkan ukuran gambar dulu.")
+                    }
                     val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: error("File tidak dapat dibaca.")
                     Triple(displayName, mime, bytes)
@@ -1176,7 +1179,8 @@ private fun ProductDialog(
                 }
 
                 // Produk digital: file dikirim otomatis ke email / WhatsApp pelanggan saat transaksi lunas.
-                androidx.compose.material3.Surface(
+                // Jasa tidak memakai ini; hasil jasa dikirim lewat link Drive dari detail invoice.
+                if (itemLabel != "Layanan") androidx.compose.material3.Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = Color(0xFFF8FAF8),
                     shape = RoundedCornerShape(12.dp),
@@ -1190,7 +1194,7 @@ private fun ProductDialog(
                             Column(Modifier.weight(1f)) {
                                 Text("Produk Digital / Bonus File", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Ink)
                                 Text(
-                                    "Brosur, katalog, e-book, voucher, atau APK dikirim otomatis via Email & WhatsApp setelah lunas.",
+                                    "Brosur, katalog, menu, atau voucher (PDF / JPG / PNG) dikirim otomatis via Email & WhatsApp setelah lunas.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = InkSoft
                                 )
@@ -1203,13 +1207,13 @@ private fun ProductDialog(
                         }
                         if (isDigital) {
                             androidx.compose.material3.OutlinedButton(
-                                onClick = { digitalFilePicker.launch(arrayOf("application/pdf", "image/*", "application/zip", "application/vnd.android.package-archive", "*/*")) },
+                                onClick = { digitalFilePicker.launch(arrayOf("application/pdf", "image/jpeg", "image/png")) },
                                 enabled = !digitalUploading,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp), tint = GreenDeep)
                                 Spacer(Modifier.width(6.dp))
-                                Text(if (digitalUploading) "Mengunggah..." else "Pilih File dari HP (maks. 20 MB)", color = GreenDeep)
+                                Text(if (digitalUploading) "Mengunggah..." else "Pilih PDF / Gambar dari HP", color = GreenDeep)
                             }
                             OutlinedTextField(
                                 value = digitalFileUrl,
@@ -1229,7 +1233,7 @@ private fun ProductDialog(
                             )
                             Text(
                                 digitalUploadStatus
-                                    ?: "Link Google Drive harus diset \"Siapa saja yang memiliki link\". Upload dari HP butuh URL & API Key di Pengaturan > Auto-Kirim Produk Digital.",
+                                    ?: "PDF maks. 20 MB, gambar maks. 5 MB (batas WhatsApp). Link Google Drive harus diset \"Siapa saja yang memiliki link\". Upload dari HP butuh URL & API Key di Pengaturan > Auto-Kirim Produk Digital.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (digitalUploadStatus != null && !digitalUploading && digitalFileUrl.isBlank()) Danger else InkSoft
                             )

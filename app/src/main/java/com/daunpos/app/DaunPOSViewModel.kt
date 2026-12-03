@@ -1062,6 +1062,41 @@ class DaunPOSViewModel(application: Application) : AndroidViewModel(application)
 
     fun setWebhookWhatsAppEnabled(enabled: Boolean) = settingsStore.setWebhookWhatsAppEnabled(enabled)
 
+    /** Jasa: kirim link hasil pekerjaan (Google Drive) ke pelanggan, lalu catat di invoice. */
+    fun sendServiceResult(
+        invoice: ServiceInvoice,
+        resultUrl: String,
+        note: String,
+        includeBalance: Boolean,
+        sendWhatsApp: Boolean,
+        sendEmail: Boolean,
+        onResult: (com.daunpos.app.data.WebhookDeliveryResult) -> Unit
+    ) {
+        val storeNameNow = storeProfile.value.storeName.ifBlank { "Toko DaunPOS" }
+        val serviceName = invoice.items.joinToString(", ") { it.name }.take(80).ifBlank { "Layanan" }
+        viewModelScope.launch {
+            val res = com.daunpos.app.data.WebhookDeliveryClient.sendServiceResult(
+                webhookUrl = webhookUrl.value,
+                apiKey = webhookApiKey.value,
+                orderId = invoice.id,
+                customerName = invoice.customerName,
+                customerPhone = invoice.customerPhone,
+                customerEmail = invoice.customerEmail,
+                sendWhatsApp = sendWhatsApp,
+                sendEmail = sendEmail,
+                storeName = storeNameNow,
+                serviceName = serviceName,
+                resultUrl = resultUrl,
+                note = note,
+                balance = if (includeBalance) invoice.balance else 0
+            )
+            if (res.ok) {
+                runCatching { repository.markServiceResultSent(invoice.id, resultUrl.trim(), System.currentTimeMillis()) }
+            }
+            onResult(res)
+        }
+    }
+
     /** Upload file produk digital (PDF/brosur) dari HP ke server BYOK; hasilnya link publik untuk produk. */
     fun uploadDigitalProductFile(
         fileName: String,

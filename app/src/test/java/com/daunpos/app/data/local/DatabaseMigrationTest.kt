@@ -35,6 +35,14 @@ class DatabaseMigrationTest {
     }
 
     @Test
+    fun migration10To11AddsServiceResultColumns() {
+        val m = DaunPOSDatabase.MIGRATION_10_11
+        assertEquals(10, m.startVersion)
+        assertEquals(11, m.endVersion)
+        assertTrue(DaunPOSDatabase.ALL_MIGRATIONS.contains(m))
+    }
+
+    @Test
     fun migration9To10AddsDigitalProductColumns() {
         val m = DaunPOSDatabase.MIGRATION_9_10
         assertEquals(9, m.startVersion)

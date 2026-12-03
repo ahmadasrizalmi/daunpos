@@ -46,7 +46,9 @@ data class ServiceInvoice(
     val scheduledAt: Long? = null,
     val labelColorHex: Long = 0xFF2F7D32L,
     val labelName: String = "",
-    val locationMapUrl: String = ""
+    val locationMapUrl: String = "",
+    val resultUrl: String = "",
+    val resultSentAt: Long? = null
 ) {
     val paidAmount: Int get() = payments.sumOf { it.amount.toLong() }
         .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()

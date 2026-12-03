@@ -443,14 +443,18 @@ const WA_DOCUMENT_TYPES = new Set([
   "application/vnd.ms-powerpoint",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 ]);
+const WA_IMAGE_TYPES = new Set(["image/jpeg", "image/png"]);
+const WA_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 
 function waConfig(env) {
   return {
     token: env.WA_ACCESS_TOKEN || "",
     phoneId: env.WA_PHONE_NUMBER_ID || "",
     template: env.WA_TEMPLATE_NAME || "kirim_file_pesanan",
+    templateImage: env.WA_TEMPLATE_IMAGE || "kirim_gambar_pesanan",
+    templateService: env.WA_TEMPLATE_SERVICE || "hasil_jasa_link",
     lang: env.WA_TEMPLATE_LANG || "id",
-    version: env.WA_GRAPH_VERSION || "v23.0"
+    version: env.WA_GRAPH_VERSION || "v25.0"
   };
 }
 
@@ -468,8 +472,8 @@ function normalizeWaNumber(raw) {
 }
 
 /** Parameter template WA tidak boleh berisi baris baru/tab atau spasi beruntun. */
-function waParam(text, fallback) {
-  const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 200);
+function waParam(text, fallback, max = 200) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, max);
   return clean || fallback;
 }
 
@@ -478,6 +482,16 @@ function waErrorMessage(data, status) {
   if (!e) return `HTTP ${status}`;
   const detail = e.error_data?.details ? ` — ${e.error_data.details}` : "";
   return `${e.message || "Error"} (kode ${e.code ?? status})${detail}`;
+}
+
+/** Tentukan jenis lampiran WhatsApp: "document" (PDF/Office) atau "image" (JPG/PNG). */
+function waMediaKind(type, name) {
+  if (WA_IMAGE_TYPES.has(type)) return { kind: "image", type };
+  if (WA_DOCUMENT_TYPES.has(type)) return { kind: "document", type };
+  if (/\.pdf$/i.test(name || "")) return { kind: "document", type: "application/pdf" };
+  if (/\.jpe?g$/i.test(name || "")) return { kind: "image", type: "image/jpeg" };
+  if (/\.png$/i.test(name || "")) return { kind: "image", type: "image/png" };
+  throw new Error(`Tipe file ${type} tidak didukung WhatsApp (gunakan PDF, JPG, atau PNG)`);
 }
 
 async function waUploadMedia(cfg, { bytes, type, name }) {
@@ -495,28 +509,19 @@ async function waUploadMedia(cfg, { bytes, type, name }) {
   return data.id;
 }
 
-async function waSendDocumentTemplate(cfg, { to, mediaId, fileName, customerName, storeName, itemLabel }) {
+async function waSendMediaTemplate(cfg, { to, template, kind, mediaId, fileName, bodyTexts }) {
+  const media = kind === "image" ? { id: mediaId } : { id: mediaId, filename: fileName };
   const payload = {
     messaging_product: "whatsapp",
     recipient_type: "individual",
     to,
     type: "template",
     template: {
-      name: cfg.template,
+      name: template,
       language: { code: cfg.lang },
       components: [
-        {
-          type: "header",
-          parameters: [{ type: "document", document: { id: mediaId, filename: fileName } }]
-        },
-        {
-          type: "body",
-          parameters: [
-            { type: "text", text: waParam(customerName, "Pelanggan") },
-            { type: "text", text: waParam(storeName, "Toko Kami") },
-            { type: "text", text: waParam(itemLabel, "file pesanan") }
-          ]
-        }
+        { type: "header", parameters: [{ type: kind, [kind]: media }] },
+        { type: "body", parameters: bodyTexts.map((text) => ({ type: "text", text })) }
       ]
     }
   };
@@ -530,6 +535,29 @@ async function waSendDocumentTemplate(cfg, { to, mediaId, fileName, customerName
   return data.messages?.[0]?.id || "";
 }
 
+/** Unduh file, unggah ke Meta, lalu kirim template sesuai jenis file (dokumen/gambar). */
+async function waSendFile(env, origin, cfg, { to, fileUrl, fileName, templates, bodyTexts }) {
+  const file = await loadFileBytes(env, origin, fileUrl, fileName);
+  const name = safeFileName(fileName || file.name || "file");
+  const media = waMediaKind(file.type, name);
+  if (media.kind === "image" && file.bytes.byteLength > WA_IMAGE_MAX_BYTES) {
+    throw new Error("Gambar lebih dari 5 MB (batas gambar WhatsApp). Kecilkan ukuran foto");
+  }
+  const mediaId = await waUploadMedia(cfg, { bytes: file.bytes, type: media.type, name });
+  return waSendMediaTemplate(cfg, {
+    to,
+    template: media.kind === "image" ? templates.image : templates.document,
+    kind: media.kind,
+    mediaId,
+    fileName: name,
+    bodyTexts
+  });
+}
+
+function fileLabel(fileName, fallback) {
+  return (fileName || "").replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[-_]+/g, " ").trim() || fallback;
+}
+
 async function sendDigitalItemsViaWhatsApp(env, origin, { to, customerName, storeName, items }) {
   const cfg = waConfig(env);
   if (!cfg.token || !cfg.phoneId) {
@@ -540,32 +568,289 @@ async function sendDigitalItemsViaWhatsApp(env, origin, { to, customerName, stor
   // Batasi 3 file per transaksi agar tidak dianggap spam dan menjaga biaya per pesan.
   for (const item of items.slice(0, 3)) {
     try {
-      const file = await loadFileBytes(env, origin, item.downloadUrl, item.fileName);
-      const type = WA_DOCUMENT_TYPES.has(file.type) ? file.type : (/\.pdf$/i.test(file.name) ? "application/pdf" : file.type);
-      if (!WA_DOCUMENT_TYPES.has(type)) {
-        throw new Error(`Tipe file ${file.type} tidak didukung dokumen WhatsApp (gunakan PDF/Office)`);
-      }
-      const fileName = safeFileName(item.fileName || file.name || `${item.name}.pdf`);
-      const mediaId = await waUploadMedia(cfg, { bytes: file.bytes, type, name: fileName });
-      const messageId = await waSendDocumentTemplate(cfg, {
+      const messageId = await waSendFile(env, origin, cfg, {
         to,
-        mediaId,
-        fileName,
-        customerName,
-        storeName,
-        itemLabel: (item.fileName || "").replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[-_]+/g, " ").trim() || item.name
+        fileUrl: item.downloadUrl,
+        fileName: item.fileName,
+        templates: { document: cfg.template, image: cfg.templateImage },
+        bodyTexts: [
+          waParam(customerName, "Pelanggan"),
+          waParam(storeName, "Toko Kami"),
+          waParam(fileLabel(item.fileName, item.name), "file pesanan")
+        ]
       });
       sent.push({ name: item.name, messageId });
     } catch (err) {
       errors.push(`${item.name}: ${err.message || err}`);
     }
   }
-  return {
-    ok: sent.length > 0,
-    to,
-    sent,
-    error: errors.length ? errors.join("; ") : null
-  };
+  return { ok: sent.length > 0, to, sent, error: errors.length ? errors.join("; ") : null };
+}
+
+// ==================== HASIL PEKERJAAN JASA ====================
+// Dipanggil dari DaunPOS (Jasa > detail invoice > Kirim Hasil). Isi: link Google Drive hasil pekerjaan + catatan.
+// Template teks WA_TEMPLATE_SERVICE (default "hasil_jasa_link"): {{1}} nama, {{2}} layanan, {{3}} toko, {{4}} link + catatan.
+
+function formatRpPlain(n) {
+  return `Rp${Number(n || 0).toLocaleString("id-ID")}`;
+}
+
+function buildServiceNote({ note, galleryUrl, balance }) {
+  const parts = [`Link hasil: ${galleryUrl}`];
+  if (note) parts.push(String(note).trim());
+  if (Number(balance) > 0) parts.push(`Sisa pembayaran ${formatRpPlain(balance)}`);
+  return parts.join(" | ");
+}
+
+async function waSendTextTemplate(cfg, { to, template, bodyTexts }) {
+  const res = await fetch(`https://graph.facebook.com/${cfg.version}/${cfg.phoneId}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${cfg.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to,
+      type: "template",
+      template: {
+        name: template,
+        language: { code: cfg.lang },
+        components: [{ type: "body", parameters: bodyTexts.map((text) => ({ type: "text", text })) }]
+      }
+    })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Kirim WhatsApp gagal: ${waErrorMessage(data, res.status)}`);
+  return data.messages?.[0]?.id || "";
+}
+
+function buildServiceEmailHtml({ customerName, storeName, serviceName, orderId, note, galleryUrl, balance }) {
+  const safe = (s) => escapeHtml(s);
+  return emailLayout(
+    "Hasil Pekerjaan",
+    `
+    <h2 style="font-size:22px;color:${BRAND.dark};margin:0 0 16px;font-weight:700;">Pekerjaan Anda sudah selesai</h2>
+    <p style="color:${BRAND.text};line-height:1.7;font-size:15px;">Halo <strong>${safe(customerName)}</strong>,</p>
+    <p style="color:${BRAND.text};line-height:1.7;font-size:15px;">
+      Pekerjaan <strong>${safe(serviceName)}</strong> dari <strong>${safe(storeName)}</strong>${orderId ? ` (invoice ${safe(orderId)})` : ""} sudah selesai. Hasilnya bisa dibuka lewat tombol di bawah.
+    </p>
+    ${note ? `<p style="color:${BRAND.text};line-height:1.7;font-size:15px;">${safe(note)}</p>` : ""}
+    ${Number(balance) > 0 ? `<p style="color:${BRAND.textBold};font-size:15px;font-weight:700;">Sisa pembayaran: ${formatRpPlain(balance)}</p>` : ""}
+    ${emailButton("Buka Hasil Pekerjaan", safe(galleryUrl))}
+  `,
+    `Email ini dikirim otomatis oleh DaunPOS atas nama ${safe(storeName)}.`
+  );
+}
+
+async function handleServiceResult(request, env) {
+  if (!isAuthorized(request, env)) return jsonResponse({ ok: false, error: "Unauthorized: X-API-Key tidak cocok" }, 401);
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "Body JSON tidak valid" }, 400);
+  }
+  const galleryUrl = String(body.gallery_url || "").trim();
+  if (!/^https:\/\//i.test(galleryUrl)) {
+    return jsonResponse({ ok: false, error: "Isi link hasil (Google Drive) yang diawali https://" }, 400);
+  }
+  const recipient = String(body.customer_email || "").trim();
+  const waTo = normalizeWaNumber(body.customer_phone || "");
+  const requested = Array.isArray(body.channels) ? body.channels.map((c) => String(c).toLowerCase()) : [];
+  const wantEmail = requested.includes("email") && recipient.includes("@");
+  const wantWa = requested.includes("whatsapp") && Boolean(waTo);
+  if (!wantEmail && !wantWa) {
+    return jsonResponse({ ok: false, error: "Isi email atau No. WhatsApp pelanggan yang valid" }, 400);
+  }
+  const customerName = String(body.customer_name || "Pelanggan");
+  const storeName = String(body.store_name || "Toko Kami");
+  const serviceName = String(body.service_name || "Layanan");
+  const channels = {};
+
+  if (wantWa) {
+    const cfg = waConfig(env);
+    if (!cfg.token || !cfg.phoneId) {
+      channels.whatsapp = { ok: false, to: waTo, error: "WhatsApp API belum dikonfigurasi di server" };
+    } else {
+      try {
+        const messageId = await waSendTextTemplate(cfg, {
+          to: waTo,
+          template: cfg.templateService,
+          bodyTexts: [
+            waParam(customerName, "Pelanggan"),
+            waParam(serviceName, "Layanan"),
+            waParam(storeName, "Toko Kami"),
+            waParam(buildServiceNote({ note: body.note, galleryUrl, balance: body.balance }), galleryUrl, 700)
+          ]
+        });
+        channels.whatsapp = { ok: true, to: waTo, sent: [{ name: serviceName, messageId }], error: null };
+      } catch (err) {
+        channels.whatsapp = { ok: false, to: waTo, error: err.message || String(err) };
+      }
+    }
+  }
+
+  if (wantEmail) {
+    const mk = await sendViaMailketing(env, {
+      recipient,
+      subject: `Hasil ${serviceName} dari ${storeName}`,
+      htmlContent: buildServiceEmailHtml({
+        customerName, storeName, serviceName, orderId: body.order_id || "", note: body.note, galleryUrl, balance: body.balance
+      })
+    });
+    channels.email = {
+      ok: mk.ok,
+      to: recipient,
+      error: mk.ok ? null : (mk.response?.message || mk.response?.raw || `HTTP ${mk.status}`)
+    };
+  }
+
+  const anyOk = Object.values(channels).some((c) => c.ok);
+  await appendLog(env, {
+    orderId: body.order_id || "",
+    recipient: [wantEmail ? recipient : null, wantWa ? `wa:${waTo}` : null].filter(Boolean).join(", "),
+    products: [`Hasil: ${serviceName}`],
+    ok: anyOk,
+    status: anyOk ? 200 : 502,
+    error: Object.entries(channels).filter(([, c]) => !c.ok).map(([k, c]) => `${k}: ${c.error}`).join(" | ") || null
+  });
+  return jsonResponse({ ok: anyOk, error: anyOk ? undefined : "Semua channel pengiriman gagal", channels }, anyOk ? 200 : 502);
+}
+
+// ==================== LISENSI APK (sementara, sebelum rilis Play Store) ====================
+// Kode lisensi per pembeli, terikat ke N perangkat. Token ditandatangani ECDSA P-256 (secret LICENSE_PRIVATE_JWK);
+// aplikasi memverifikasi offline dengan public key yang ditanam di APK.
+
+const LICENSE_TOKEN_DAYS = 30;
+const LICENSE_PLANS = new Set(["LIFETIME", "PRO", "PLUS"]);
+const LICENSE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function generateLicenseCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  const chars = Array.from(bytes, (b) => LICENSE_ALPHABET[b % LICENSE_ALPHABET.length]).join("");
+  return `DPOS-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}`;
+}
+
+function normalizeLicenseCode(raw) {
+  const clean = String(raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const body = clean.startsWith("DPOS") ? clean.slice(4) : clean;
+  if (body.length !== 12) return "";
+  return `DPOS-${body.slice(0, 4)}-${body.slice(4, 8)}-${body.slice(8, 12)}`;
+}
+
+async function signLicenseToken(env, payload) {
+  if (!env.LICENSE_PRIVATE_JWK) throw new Error("LICENSE_PRIVATE_JWK belum diset di server");
+  const key = await crypto.subtle.importKey(
+    "jwk",
+    JSON.parse(env.LICENSE_PRIVATE_JWK),
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign"]
+  );
+  const payloadB64 = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(payloadB64));
+  return `${payloadB64}.${toBase64Url(sig)}`;
+}
+
+async function loadLicense(env, code) {
+  const raw = code ? await env.DELIVERY_KV.get(`lic_${code}`) : null;
+  return raw ? JSON.parse(raw) : null;
+}
+
+async function saveLicense(env, lic) {
+  await env.DELIVERY_KV.put(`lic_${lic.code}`, JSON.stringify(lic));
+}
+
+async function handleLicenseActivate(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "Body JSON tidak valid" }, 400);
+  }
+  const code = normalizeLicenseCode(body.code);
+  const deviceId = String(body.device_id || "").trim().slice(0, 128);
+  if (!code) return jsonResponse({ ok: false, error: "Format kode lisensi salah (contoh: DPOS-ABCD-EFGH-JKLM)" }, 400);
+  if (deviceId.length < 8) return jsonResponse({ ok: false, error: "ID perangkat tidak valid" }, 400);
+
+  const lic = await loadLicense(env, code);
+  if (!lic) return jsonResponse({ ok: false, error: "Kode lisensi tidak ditemukan" }, 404);
+  if (lic.revoked) return jsonResponse({ ok: false, error: "Lisensi ini sudah dinonaktifkan. Hubungi Asri Digital" }, 403);
+
+  const devices = Array.isArray(lic.devices) ? lic.devices : [];
+  const now = Date.now();
+  let device = devices.find((d) => d.id === deviceId);
+  if (!device) {
+    if (devices.length >= (lic.maxDevices || 1)) {
+      return jsonResponse({
+        ok: false,
+        error: "Kode lisensi sudah dipakai di HP lain. Hubungi Asri Digital untuk pindah perangkat"
+      }, 409);
+    }
+    device = { id: deviceId, model: String(body.device_model || "").slice(0, 80), activatedAt: now };
+    devices.push(device);
+  }
+  device.lastSeen = now;
+  device.appVersion = String(body.app_version || "").slice(0, 20);
+  lic.devices = devices;
+  await saveLicense(env, lic);
+
+  const token = await signLicenseToken(env, {
+    c: lic.code,
+    d: deviceId,
+    p: lic.plan,
+    n: lic.name,
+    iat: now,
+    exp: now + LICENSE_TOKEN_DAYS * 24 * 60 * 60 * 1000
+  });
+  return jsonResponse({ ok: true, token, plan: lic.plan, name: lic.name });
+}
+
+async function handleAdminLicenses(request, env, path) {
+  if (!isAuthorized(request, env)) return jsonResponse({ error: "Unauthorized" }, 401);
+  if (path === "/api/admin/licenses" && request.method === "GET") {
+    const list = await env.DELIVERY_KV.list({ prefix: "lic_" });
+    const items = [];
+    for (const k of list.keys) {
+      const raw = await env.DELIVERY_KV.get(k.name);
+      if (raw) items.push(JSON.parse(raw));
+    }
+    items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    return jsonResponse({ licenses: items });
+  }
+  let body = {};
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "Body JSON tidak valid" }, 400);
+  }
+  if (path === "/api/admin/licenses" && request.method === "POST") {
+    const plan = LICENSE_PLANS.has(String(body.plan || "").toUpperCase()) ? String(body.plan).toUpperCase() : "LIFETIME";
+    const lic = {
+      code: generateLicenseCode(),
+      name: String(body.name || "").trim().slice(0, 80) || "Pembeli DaunPOS",
+      phone: String(body.phone || "").trim().slice(0, 30),
+      note: String(body.note || "").trim().slice(0, 200),
+      plan,
+      maxDevices: Math.min(Math.max(parseInt(body.max_devices, 10) || 1, 1), 5),
+      devices: [],
+      revoked: false,
+      createdAt: Date.now()
+    };
+    await saveLicense(env, lic);
+    return jsonResponse({ ok: true, license: lic });
+  }
+  const code = normalizeLicenseCode(body.code);
+  const lic = await loadLicense(env, code);
+  if (!lic) return jsonResponse({ error: "Lisensi tidak ditemukan" }, 404);
+  if (path === "/api/admin/licenses/reset") {
+    lic.devices = [];
+  } else if (path === "/api/admin/licenses/revoke") {
+    lic.revoked = body.revoked !== false;
+  } else {
+    return jsonResponse({ error: "Not Found" }, 404);
+  }
+  await saveLicense(env, lic);
+  return jsonResponse({ ok: true, license: lic });
 }
 
 // ==================== TELEGRAM MONITOR 2-ARAH (@daunpos_bot) ====================
@@ -916,8 +1201,61 @@ function renderAdminHtml() {
       <h2>Log Pengiriman Terakhir</h2>
       <div id="logList" class="muted">Belum ada log.</div>
     </div>
+
+    <div class="card">
+      <h2>Lisensi APK DaunPOS</h2>
+      <div class="muted">Buat kode untuk tiap pembeli. Kode terikat ke HP pertama yang mengaktifkannya. Pakai "Reset HP" bila pembeli ganti HP.</div>
+      <div class="row" style="margin-top:10px">
+        <input id="lName" placeholder="Nama pembeli" style="flex:2;min-width:160px" />
+        <input id="lPhone" placeholder="No. WA pembeli" style="flex:1;min-width:130px" />
+        <select id="lPlan" style="padding:9px;border-radius:8px;border:1px solid #cbd5e1"><option>LIFETIME</option><option>PRO</option><option>PLUS</option></select>
+        <input id="lMax" type="number" min="1" max="5" value="1" title="Maks. HP" style="width:70px" />
+        <button onclick="createLicense()">Buat Kode</button>
+      </div>
+      <div id="licenseList" style="margin-top:12px"></div>
+    </div>
   </div>
 </div>
+<script>
+async function loadLicenses() {
+  const r = await fetch('/api/admin/licenses', { headers: headers() });
+  if (!r.ok) return;
+  const d = await r.json();
+  const el = document.getElementById('licenseList');
+  el.innerHTML = '';
+  (d.licenses || []).forEach(function (l) {
+    const div = document.createElement('div');
+    div.className = 'prod';
+    const devs = (l.devices || []).map(function (x) { return (x.model || 'HP') + ' (' + new Date(x.activatedAt).toLocaleDateString('id-ID') + ')'; }).join(', ') || 'belum diaktifkan';
+    div.innerHTML = '<b></b> <span class="badge"></span><div class="muted"></div><div class="row" style="margin-top:8px"></div>';
+    div.querySelector('b').textContent = l.code + ' - ' + l.name;
+    div.querySelector('.badge').textContent = l.revoked ? 'NONAKTIF' : l.plan;
+    div.querySelector('.muted').textContent = (l.phone || '-') + ' | HP: ' + devs + ' (' + (l.devices || []).length + '/' + l.maxDevices + ')';
+    const row = div.querySelector('.row');
+    const copy = document.createElement('button'); copy.className = 'sec'; copy.textContent = 'Salin Kode';
+    copy.onclick = function () { navigator.clipboard.writeText(l.code); showMsg('Kode disalin: ' + l.code); };
+    const reset = document.createElement('button'); reset.className = 'sec'; reset.textContent = 'Reset HP';
+    reset.onclick = function () { licenseAction('/api/admin/licenses/reset', { code: l.code }); };
+    const rev = document.createElement('button'); rev.className = 'del'; rev.textContent = l.revoked ? 'Aktifkan Lagi' : 'Nonaktifkan';
+    rev.onclick = function () { licenseAction('/api/admin/licenses/revoke', { code: l.code, revoked: !l.revoked }); };
+    row.append(copy, reset, rev);
+    el.appendChild(div);
+  });
+}
+async function createLicense() {
+  const body = { name: document.getElementById('lName').value, phone: document.getElementById('lPhone').value, plan: document.getElementById('lPlan').value, max_devices: document.getElementById('lMax').value };
+  const r = await fetch('/api/admin/licenses', { method: 'POST', headers: headers(), body: JSON.stringify(body) });
+  const d = await r.json();
+  if (r.ok) { showMsg('Kode lisensi dibuat: ' + d.license.code); document.getElementById('lName').value = ''; document.getElementById('lPhone').value = ''; loadLicenses(); }
+  else showMsg('Gagal: ' + (d.error || r.status), false);
+}
+async function licenseAction(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: headers(), body: JSON.stringify(body) });
+  const d = await r.json();
+  showMsg(r.ok ? 'Lisensi diperbarui.' : 'Gagal: ' + (d.error || r.status), r.ok);
+  loadLicenses();
+}
+</script>
 <script>
 let products = [];
 const keyEl = document.getElementById('apiKey');
@@ -939,6 +1277,7 @@ async function loadAll() {
   const data = await r.json();
   products = data.products || [];
   document.getElementById('panel').style.display = 'block';
+  loadLicenses();
   renderProducts();
   const lr = await fetch('/api/admin/logs', { headers: headers() });
   if (lr.ok) renderLogs((await lr.json()).logs || []);
@@ -1052,6 +1391,19 @@ export default {
 
     if (path.startsWith("/file/") && request.method === "GET") {
       return handleFileDownload(env, path);
+    }
+
+    // Kirim hasil pekerjaan Jasa (link Google Drive) ke WhatsApp / email pelanggan
+    if (path === "/api/service-result" && request.method === "POST") {
+      return handleServiceResult(request, env);
+    }
+
+    // Lisensi APK DaunPOS (aktivasi per perangkat)
+    if ((path === "/api/license/activate" || path === "/api/license/refresh") && request.method === "POST") {
+      return handleLicenseActivate(request, env);
+    }
+    if (path.startsWith("/api/admin/licenses")) {
+      return handleAdminLicenses(request, env, path);
     }
 
     if (path === "/admin") {

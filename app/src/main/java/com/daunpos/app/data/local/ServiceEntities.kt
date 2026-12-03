@@ -22,7 +22,10 @@ data class ServiceOrderEntity(
     val scheduledAt: Long? = null,
     val labelColorHex: Long = 0xFF2F7D32L,
     val labelName: String = "",
-    val locationMapUrl: String = ""
+    val locationMapUrl: String = "",
+    /** Link hasil pekerjaan (mis. folder Google Drive) yang terakhir dikirim ke pelanggan. */
+    val resultUrl: String = "",
+    val resultSentAt: Long? = null
 )
 
 @Entity(

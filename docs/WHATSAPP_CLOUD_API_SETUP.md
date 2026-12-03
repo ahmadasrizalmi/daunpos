@@ -1,56 +1,54 @@
-# Setup WhatsApp Cloud API Resmi (Meta) untuk Auto-Kirim Produk Digital
+# WhatsApp Cloud API, Produk Digital, Hasil Jasa & Lisensi APK
 
-Alur: DaunPOS (transaksi lunas) → `POST /api/fulfill` di worker `dl.asridigital.com` → worker mengunduh file produk digital → upload ke Meta (`/media`) → kirim template WhatsApp dengan header dokumen ke nomor pelanggan. Token Meta hanya ada di server (secret Cloudflare), tidak pernah di APK.
+Status per v2.13.0. Semua kredensial Meta dan kunci lisensi disimpan sebagai secret Cloudflare, tidak pernah di APK atau repo.
 
-## 1. Siapkan akun Meta (sekali saja)
+## Konfigurasi yang sudah terpasang
 
-1. Buka https://developers.facebook.com → **My Apps → Create App** → pilih use case **WhatsApp / Business** → hubungkan ke Business Portfolio Asri Digital.
-2. Di menu **WhatsApp → API Setup** Anda langsung mendapat **nomor tes** + token sementara 24 jam. Nomor tes hanya bisa mengirim ke maks. 5 nomor penerima yang didaftarkan. Pakai untuk gladi malam ini.
-3. **Tambah nomor asli** (Add phone number). Nomor tersebut tidak boleh sedang aktif di aplikasi WhatsApp/WA Business di HP. Kalau masih aktif, hapus akunnya dulu dari aplikasi. Verifikasi via SMS/telepon, lalu tunggu review **display name**.
-4. Di **WhatsApp Manager → Pengaturan pembayaran**, tambahkan metode pembayaran. Pesan template dari bisnis ditagih per pesan terkirim.
-5. Buat token permanen: **Business Settings → Users → System users → Add** (role Admin) → **Assign assets**: app + WhatsApp account (full control) → **Generate token** dengan izin `whatsapp_business_messaging` dan `whatsapp_business_management`, masa berlaku *Never*.
-6. Catat **Phone number ID** (bukan nomor HP) dari halaman API Setup.
-
-## 2. Buat template pesan
-
-WhatsApp Manager → **Message templates → Create template**
-
-| Field | Isi |
+| Item | Nilai |
 |---|---|
-| Name | `kirim_file_pesanan` |
-| Category | Utility (Meta bisa mengubahnya jadi Marketing secara otomatis) |
-| Language | Indonesian (`id`) |
-| Header | **Document** (upload contoh PDF sebagai sample) |
-| Body | `Halo {{1}}, terima kasih sudah berkunjung ke {{2}}. Berikut kami kirimkan {{3}} dalam bentuk file. Silakan simpan agar mudah dibuka kembali.` |
-| Footer | `Dikirim otomatis oleh DaunPOS` |
+| Business portfolio | Asri Digital (`142318108590166`) |
+| Meta app | asridigital (`1689905178902450`) |
+| WhatsApp Business Account | Asri Digital (`2066903433874729`) |
+| Nomor pengirim | +62 858-0412-2202, Phone number ID `1401487333058938` |
+| System user | Asri Bot (Employee), token tanpa kedaluwarsa, izin `whatsapp_business_messaging` + `whatsapp_business_management` |
+| Worker | `dl.asridigital.com` (secret `WA_ACCESS_TOKEN`, `LICENSE_PRIVATE_JWK`) |
 
-Urutan variabel wajib sama: `{{1}}` nama pelanggan, `{{2}}` nama toko (dari profil toko di DaunPOS), `{{3}}` nama file tanpa ekstensi (mis. "Brosur DaunPOS"). Kalau nama template atau bahasanya lain, ubah `WA_TEMPLATE_NAME` / `WA_TEMPLATE_LANG` di `wrangler.toml`.
+Token bisa dicabut kapan saja: Business Settings → System users → Asri Bot → Revoke tokens. Setelah membuat token baru: `npx wrangler secret put WA_ACCESS_TOKEN`.
 
-## 3. Konfigurasi & deploy worker
+## Template pesan
 
-```powershell
-cd cloudflare-delivery-worker
-# isi WA_PHONE_NUMBER_ID di wrangler.toml, lalu:
-npx wrangler secret put WA_ACCESS_TOKEN   # tempel System User token
-npx wrangler deploy
-```
+| Template | Lampiran | Dipakai untuk |
+|---|---|---|
+| `kirim_file_pesanan` | PDF | Produk F&B/Retail dengan file PDF |
+| `kirim_gambar_pesanan` | JPG/PNG (maks. 5 MB) | Produk F&B/Retail dengan file gambar |
+| `hasil_jasa_link` | tanpa lampiran | Jasa: link Google Drive hasil pekerjaan |
 
-Cek: buka `https://dl.asridigital.com/health` → harus tampil `"whatsapp": { "configured": true, ... }`.
+Variabel produk: `{{1}}` nama pelanggan, `{{2}}` nama toko, `{{3}}` nama file.
+Variabel jasa: `{{1}}` nama pelanggan, `{{2}}` nama layanan, `{{3}}` nama toko, `{{4}}` link + catatan + sisa pembayaran.
 
-Tes tanpa aplikasi: `https://dl.asridigital.com/admin` → isi API key → kolom **No. WA** → Kirim tes.
+Cek status persetujuan: WhatsApp Manager → Message templates. Pesan baru bisa terkirim setelah status **Approved**.
 
-## 4. Setting di aplikasi DaunPOS
+## Wajib diisi pemilik akun
 
-1. **Pengaturan → Auto-Kirim Produk Digital (BYOK)**: URL `https://dl.asridigital.com/api/fulfill`, API key = `WEBHOOK_API_KEY` worker, aktifkan switch utama dan **Kirim juga via WhatsApp (API Resmi Meta)**. Tekan **Tes Koneksi**: harus muncul "WhatsApp API siap".
-2. **Produk → Tambah/Ubah produk** (mis. "Free Cookies"): aktifkan **Produk Digital / Bonus File** → **Pilih File dari HP** (PDF brosur, maks. 20 MB, tersimpan di server) atau tempel link Google Drive yang dibagikan "Siapa saja yang memiliki link".
-3. Saat checkout, isi **No. WhatsApp** dan/atau **Email** pelanggan. Status kirim tampil di kartu pengaturan BYOK ("Email ✓ · WhatsApp ✓").
+- **Metode pembayaran** di WhatsApp Manager → Payment settings. Tanpa ini pesan template dari bisnis tidak terkirim.
 
-## Catatan penting
+## Cara pakai di aplikasi
 
-- Dokumen WhatsApp hanya menerima PDF, TXT, dan file Office. File gambar/APK/ZIP tetap terkirim lewat email (link download), tetapi ditolak di WhatsApp.
-- Maks. 3 file per transaksi dikirim ke WhatsApp.
-- Business portfolio baru dibatasi 250 penerima unik per 24 jam untuk pesan yang dimulai bisnis. Cukup untuk pameran; naik otomatis setelah verifikasi bisnis.
-- Kalau nomor asli/template belum disetujui saat pameran: matikan switch WhatsApp, email tetap berjalan.
-- Worker plan gratis membatasi waktu CPU per request. Untuk file PDF besar (>5 MB) sebaiknya worker di plan berbayar atau kecilkan ukuran brosur.
+1. **Pengaturan → Auto-Kirim Produk Digital**: URL `https://dl.asridigital.com/api/fulfill`, API key = `WEBHOOK_API_KEY`, aktifkan switch utama dan **Kirim juga via WhatsApp**. Tekan **Tes Koneksi**.
+2. **F&B / Retail**: di form produk aktifkan **Produk Digital / Bonus File**, pilih PDF/JPG/PNG dari HP atau tempel link Google Drive. File terkirim otomatis saat transaksi lunas ke No. WA / email yang diisi di pembayaran.
+3. **Jasa**: buka detail invoice (status Dikerjakan/Selesai) → **Kirim hasil ke pelanggan** → tempel link folder Google Drive (dibagikan "Siapa saja yang memiliki link") + catatan. Bila belum lunas, sisa pembayaran bisa disebutkan otomatis. Status order menjadi Selesai dan waktu kirim tercatat.
+
+## Lisensi APK (sementara, sebelum rilis Play Store)
+
+- Buat kode di `https://dl.asridigital.com/admin` → **Lisensi APK DaunPOS** (nama pembeli, paket, maks. HP).
+- Pembeli memasukkan kode saat pertama membuka aplikasi (perlu internet sekali). Kode terikat ke HP tersebut.
+- Token lisensi berlaku 30 hari dan diperbarui otomatis saat online. **Reset HP** untuk pindah perangkat, **Nonaktifkan** untuk mencabut.
+- Build untuk Play Store tanpa layar lisensi: `./gradlew assembleRelease -PdaunposPlayBuild=true`.
+
+## Batasan
+
+- Business portfolio yang belum diverifikasi: maks. 250 penerima unik per 24 jam untuk pesan dari bisnis.
+- Dokumen WhatsApp: PDF/Office. Gambar: JPG/PNG maks. 5 MB.
+- Lisensi APK mencegah berbagi APK biasa, tetapi tidak mencegah orang yang membongkar APK secara sengaja.
 
 Referensi: [Template media header](https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/template-media/), [Messaging limits](https://developers.facebook.com/documentation/business-messaging/whatsapp/messaging-limits), [Pricing per message](https://developers.facebook.com/docs/whatsapp/pricing/updates-to-pricing).

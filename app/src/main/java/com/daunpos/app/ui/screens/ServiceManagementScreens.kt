@@ -259,6 +259,13 @@ fun ServiceInvoiceScreen(
     var savingPayment by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var feedback by remember { mutableStateOf<String?>(null) }
+    var showResultDialog by remember { mutableStateOf(false) }
+    var resultLink by remember { mutableStateOf("") }
+    var resultNote by remember { mutableStateOf("") }
+    var resultIncludeBalance by remember { mutableStateOf(true) }
+    var resultSending by remember { mutableStateOf(false) }
+    var resultStatus by remember { mutableStateOf<String?>(null) }
+    val webhookWhatsAppEnabled by vm.webhookWhatsAppEnabled.collectAsState()
 
     LaunchedEffect(invoiceId) {
         databaseInvoice = runCatching { vm.getServiceInvoiceFromDatabase(invoiceId) }.getOrNull()
@@ -377,6 +384,94 @@ fun ServiceInvoiceScreen(
             onError = {
                 savingPayment = false
                 errorMessage = it
+            }
+        )
+    }
+
+    if (showResultDialog && invoice != null) {
+        val hasPhone = invoice.customerPhone.any { it.isDigit() }
+        val hasEmail = invoice.customerEmail.contains("@")
+        AlertDialog(
+            onDismissRequest = { if (!resultSending) showResultDialog = false },
+            title = { Text("Kirim hasil pekerjaan") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Text(
+                        "Ke: " + listOfNotNull(
+                            invoice.customerPhone.takeIf { hasPhone && webhookWhatsAppEnabled }?.let { "WA $it" },
+                            invoice.customerEmail.takeIf { hasEmail }
+                        ).joinToString(" · ").ifBlank { "-" },
+                        color = Ink, fontWeight = FontWeight.SemiBold
+                    )
+                    if (hasPhone && !webhookWhatsAppEnabled) {
+                        Text("WhatsApp nonaktif. Aktifkan di Pengaturan > Auto-Kirim Produk Digital.", color = InkSoft, style = MaterialTheme.typography.labelSmall)
+                    }
+                    OutlinedTextField(
+                        value = resultLink,
+                        onValueChange = { resultLink = it.trim() },
+                        label = { Text("Link Google Drive hasil pekerjaan") },
+                        placeholder = { Text("https://drive.google.com/drive/folders/...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        "Pastikan folder dibagikan \"Siapa saja yang memiliki link\" agar pelanggan bisa membukanya.",
+                        color = InkSoft, style = MaterialTheme.typography.labelSmall
+                    )
+                    OutlinedTextField(
+                        value = resultNote,
+                        onValueChange = { resultNote = it.take(300) },
+                        label = { Text("Catatan untuk pelanggan (opsional)") },
+                        placeholder = { Text("Silakan pilih 20 foto untuk diedit") },
+                        minLines = 2,
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (invoice.balance > 0) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Sebutkan sisa pembayaran", color = Ink, fontWeight = FontWeight.SemiBold)
+                                Text("Invoice belum lunas: ${formatRupiah(invoice.balance)}", color = Danger, style = MaterialTheme.typography.labelSmall)
+                            }
+                            androidx.compose.material3.Switch(checked = resultIncludeBalance, onCheckedChange = { resultIncludeBalance = it })
+                        }
+                    }
+                    resultStatus?.let { Text(it, color = InkSoft, style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !resultSending,
+                    onClick = {
+                        if (!resultLink.startsWith("https://")) {
+                            resultStatus = "Link harus diawali https://"
+                            return@TextButton
+                        }
+                        resultSending = true
+                        resultStatus = "Mengirim..."
+                        vm.sendServiceResult(
+                            invoice = invoice,
+                            resultUrl = resultLink,
+                            note = resultNote,
+                            includeBalance = resultIncludeBalance,
+                            sendWhatsApp = webhookWhatsAppEnabled,
+                            sendEmail = true
+                        ) { res ->
+                            resultSending = false
+                            resultStatus = res.message
+                            if (res.ok) {
+                                showResultDialog = false
+                                feedback = "Hasil terkirim: ${res.message}"
+                            }
+                        }
+                    }
+                ) { Text(if (resultSending) "Mengirim..." else "Kirim") }
+            },
+            dismissButton = {
+                TextButton(enabled = !resultSending, onClick = { showResultDialog = false }) { Text("Batal") }
             }
         )
     }
@@ -630,6 +725,40 @@ fun ServiceInvoiceScreen(
                     }
                     ServiceWorkStatus.COMPLETED -> Text("Pengerjaan telah selesai.", color = GreenDeep, style = MaterialTheme.typography.bodySmall)
                     ServiceWorkStatus.CANCELLED -> Text("Order dibatalkan. Riwayat pembayaran tetap tersimpan.", color = Danger, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
+            if (invoice.workStatus == ServiceWorkStatus.IN_PROGRESS || invoice.workStatus == ServiceWorkStatus.COMPLETED) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)
+                        .border(1.dp, Line, RoundedCornerShape(18.dp)).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Text("Hasil pekerjaan", style = MaterialTheme.typography.titleMedium, color = Ink, fontWeight = FontWeight.Bold)
+                    if (invoice.resultSentAt != null) {
+                        Text(
+                            "Terkirim ${SimpleDateFormat("dd MMM yyyy · HH:mm", Locale("id", "ID")).format(Date(invoice.resultSentAt))}",
+                            color = GreenDeep, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold
+                        )
+                        Text(invoice.resultUrl, color = InkSoft, style = MaterialTheme.typography.labelSmall, maxLines = 2)
+                    } else {
+                        Text(
+                            "Kirim link Google Drive hasil pekerjaan ke WhatsApp/email pelanggan. Status otomatis menjadi Selesai.",
+                            color = InkSoft, style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    DaunPOSButton(
+                        onClick = {
+                            resultLink = invoice.resultUrl
+                            resultNote = ""
+                            resultIncludeBalance = invoice.balance > 0
+                            resultStatus = null
+                            showResultDialog = true
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (invoice.resultSentAt != null) "Kirim ulang hasil" else "Kirim hasil ke pelanggan")
+                    }
                 }
             }
 
